@@ -1,20 +1,26 @@
 import { isIos } from "./platform";
 
 /**
- * Hands a JSON file to the reader. Returns false if they cancelled.
+ * What is known about the file afterwards. "unconfirmed" means a download was started
+ * on iOS, which does not say whether anything was saved, so the reader has to check.
+ */
+export type SaveOutcome = "saved" | "cancelled" | "unconfirmed";
+
+/**
+ * Hands a JSON file to the reader.
  *
  * Home Screen apps on iOS handle downloads poorly, so there the share sheet
  * ("Save to Files") is used when it accepts the file.
  */
-export async function saveJsonFile(name: string, data: unknown): Promise<boolean> {
+export async function saveJsonFile(name: string, data: unknown): Promise<SaveOutcome> {
   const file = new File([JSON.stringify(data, null, 2)], name, { type: "application/json" });
 
   if (isIos() && typeof navigator.canShare === "function" && navigator.canShare({ files: [file] })) {
     try {
       await navigator.share({ files: [file] });
-      return true;
+      return "saved";
     } catch (error) {
-      if (error instanceof DOMException && error.name === "AbortError") return false;
+      if (error instanceof DOMException && error.name === "AbortError") return "cancelled";
       // Sharing failed for another reason, so fall back to a download.
     }
   }
@@ -27,5 +33,5 @@ export async function saveJsonFile(name: string, data: unknown): Promise<boolean
   link.click();
   link.remove();
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
-  return true;
+  return isIos() ? "unconfirmed" : "saved";
 }

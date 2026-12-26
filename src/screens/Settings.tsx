@@ -151,15 +151,25 @@ function Backup() {
   const picker = useRef<HTMLInputElement>(null);
   const [problems, setProblems] = useState<string[]>([]);
   const [pending, setPending] = useState<BackupFile | null>(null);
+  const [unconfirmed, setUnconfirmed] = useState<string | null>(null);
 
   async function exportData() {
-    const saved = await run(async () => {
-      const file = await exportBackup();
-      if (!(await saveJsonFile(`page-days-${today}.json`, file))) return false;
-      await updateSettings({ lastBackupAt: file.exportedAt });
+    const file = await run(exportBackup);
+    if (!file) return;
+    const outcome = await run(() => saveJsonFile(`page-days-${today}.json`, file));
+    if (outcome === "saved") await recordBackup(file.exportedAt);
+    if (outcome === "unconfirmed") setUnconfirmed(file.exportedAt);
+  }
+
+  /** Only a file that is known to be saved counts, because this quiets the reminder. */
+  async function recordBackup(exportedAt: string) {
+    const done = await run(async () => {
+      await updateSettings({ lastBackupAt: exportedAt });
       return true;
     });
-    if (saved) toast({ message: "Backup exported." });
+    if (!done) return;
+    setUnconfirmed(null);
+    toast({ message: "Backup exported." });
   }
 
   async function readFile(file: File | undefined) {
@@ -230,6 +240,34 @@ function Backup() {
           </div>
         )}
       </div>
+      {unconfirmed && (
+        <Sheet title="Did the backup save?" onClose={() => setUnconfirmed(null)}>
+          <div className="space-y-4">
+            <p>
+              Page Days can’t tell whether your iPhone or iPad saved the file. Look for it in the
+              Files app, usually under Downloads.
+            </p>
+            <FormError message={error} />
+            <div className="flex gap-3">
+              <button
+                type="button"
+                className="btn btn-secondary flex-1"
+                onClick={() => setUnconfirmed(null)}
+              >
+                It didn’t save
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary flex-1"
+                disabled={saving}
+                onClick={() => void recordBackup(unconfirmed)}
+              >
+                It’s saved
+              </button>
+            </div>
+          </div>
+        </Sheet>
+      )}
       {pending && <ImportSheet backup={pending} onClose={() => setPending(null)} />}
     </Section>
   );

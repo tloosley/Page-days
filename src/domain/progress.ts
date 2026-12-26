@@ -100,10 +100,40 @@ export function afterLogging(book: Book, entryDate: LocalDate): Book {
     : started;
 }
 
-/** A finished book whose pages change and no longer reach the end is being read again. */
-export function afterPagesChanged(book: Book, newCurrentPage: number): Book {
-  if (book.status !== "finished" || newCurrentPage >= book.totalPages) return book;
-  return { ...book, status: "reading", finishedOn: undefined };
+/**
+ * The book after one of its entries is edited or deleted.
+ *
+ * - The start date follows an entry that set it, so that correcting a mistyped date
+ *   does not leave the wrong start date behind.
+ * - A finished book that no longer reaches its last page is being read again. One that
+ *   was finished early, before its last page, stays finished.
+ * - A finish date is never earlier than the last entry.
+ */
+export function afterEntryChanged(
+  book: Book,
+  changed: Session,
+  before: readonly Session[],
+  after: readonly Session[],
+): Book {
+  let next = book;
+  const first = earliestDate(after);
+  if (book.startedOn && (book.startedOn === changed.date || (first && first < book.startedOn))) {
+    if (first !== book.startedOn) next = { ...next, startedOn: first };
+  }
+  if (book.status !== "finished") return next;
+  const wasComplete = currentPage(book, before) >= book.totalPages;
+  if (wasComplete && currentPage(book, after) < book.totalPages) {
+    return { ...next, status: "reading", finishedOn: undefined };
+  }
+  const last = latestSession(after)?.date;
+  if (book.finishedOn && last && last > book.finishedOn) next = { ...next, finishedOn: last };
+  return next;
+}
+
+export function earliestDate(sessions: readonly Session[]): LocalDate | undefined {
+  let earliest: LocalDate | undefined;
+  for (const { date } of sessions) if (!earliest || date < earliest) earliest = date;
+  return earliest;
 }
 
 export function latestSession(sessions: readonly Session[]): Session | undefined {

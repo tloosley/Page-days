@@ -13,8 +13,7 @@ import {
 } from "./types";
 import { isBookColour } from "./books";
 import { addDays, daysBetween, isLocalDate, toLocalDate } from "./dates";
-import { EARLIEST_ENTRY_DATE, sumPages } from "./progress";
-import { earliestDate } from "./reading";
+import { EARLIEST_ENTRY_DATE, earliestDate, sumPages } from "./progress";
 import { formatNumber } from "./text";
 
 export const BACKUP_APP = "page-days";

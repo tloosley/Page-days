@@ -85,6 +85,14 @@ describe("logging", () => {
 });
 
 describe("books", () => {
+  it("rejects a finish date before the last entry", async () => {
+    const book = makeBook({ startedOn: addDays(today, -5) });
+    await db.books.add(book);
+    await db.sessions.add(makeSession(today, 5, { bookId: book.id }));
+    await expect(finishBook(book.id, yesterday)).rejects.toThrow("before the last entry");
+    await finishBook(book.id, today);
+  });
+
   it("rejects page counts that do not fit the entries", async () => {
     const { value: book } = await addBook({
       title: " Emma ", totalPages: 100, startPage: 10, colour: "teal", status: "reading",
@@ -112,11 +120,17 @@ describe("books", () => {
   });
 
   it("reads again with a new record and no entries", async () => {
-    const book = makeBook({ status: "finished", finishedOn: today, rating: 5, notes: "Loved it" });
+    const book = makeBook({
+      status: "finished",
+      startPage: 120,
+      finishedOn: today,
+      rating: 5,
+      notes: "Loved it",
+    });
     await db.books.add(book);
     const { value: again } = await readAgain(book.id);
     expect(again.id).not.toBe(book.id);
-    expect(again).toMatchObject({ title: book.title, totalPages: 300, status: "reading" });
+    expect(again).toMatchObject({ title: book.title, totalPages: 300, startPage: 0, status: "reading" });
     expect(again.finishedOn).toBeUndefined();
     expect(await db.books.get(book.id)).toEqual(book);
   });

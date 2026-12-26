@@ -15,7 +15,7 @@ import { goalOn, levelFor, planGoalChange } from "./goals";
 import { buildGrid } from "./grid";
 import {
   afterLogging,
-  afterPagesChanged,
+  afterEntryChanged,
   checkEntryDate,
   checkPageRange,
   checkPages,
@@ -166,10 +166,53 @@ describe("progress", () => {
     expect(afterLogging(reading, TODAY)).toBe(reading);
   });
 
-  it("reopens a finished book that is no longer complete", () => {
-    const finished = makeBook({ status: "finished", finishedOn: TODAY, totalPages: 100 });
-    expect(afterPagesChanged(finished, 99)).toMatchObject({ status: "reading", finishedOn: undefined });
-    expect(afterPagesChanged(finished, 100)).toBe(finished);
+  describe("after an entry changes", () => {
+    const finished = makeBook({
+      status: "finished",
+      startedOn: "2026-07-01",
+      finishedOn: "2026-07-10",
+      totalPages: 100,
+    });
+    const first = makeSession("2026-07-01", 60);
+    const last = makeSession("2026-07-10", 40);
+
+    it("reopens a finished book that is no longer complete", () => {
+      const shorter = { ...last, pages: 39 };
+      expect(afterEntryChanged(finished, last, [first, last], [first, shorter])).toMatchObject({
+        status: "reading",
+        finishedOn: undefined,
+      });
+      const noted = { ...last, note: "The end" };
+      expect(afterEntryChanged(finished, last, [first, last], [first, noted])).toBe(finished);
+    });
+
+    it("keeps a book finished if it was finished before its last page", () => {
+      const early = { ...last, pages: 20 };
+      for (const pages of [15, 25]) {
+        expect(afterEntryChanged(finished, early, [first, early], [first, { ...early, pages }])).toBe(finished);
+      }
+    });
+
+    it("moves the finish date with a later last entry", () => {
+      const later = { ...last, date: "2026-07-12" };
+      expect(afterEntryChanged(finished, last, [first, last], [first, later]).finishedOn).toBe("2026-07-12");
+    });
+
+    it("takes back a start date that came from a mistyped entry date", () => {
+      const wrong = makeSession("2025-07-01", 30);
+      const book = makeBook({ startedOn: "2025-07-01" });
+      const right = { ...wrong, date: TODAY };
+      expect(afterEntryChanged(book, wrong, [wrong], [right]).startedOn).toBe(TODAY);
+      expect(afterEntryChanged(book, wrong, [wrong, last], [last]).startedOn).toBe("2026-07-10");
+      expect(afterEntryChanged(book, wrong, [wrong], []).startedOn).toBeUndefined();
+    });
+
+    it("leaves a start date that the reader set earlier than the first entry", () => {
+      const book = makeBook({ startedOn: "2026-06-20" });
+      expect(afterEntryChanged(book, first, [first, last], [last])).toBe(book);
+      const earlier = { ...first, date: "2026-06-10" };
+      expect(afterEntryChanged(book, first, [first], [earlier]).startedOn).toBe("2026-06-10");
+    });
   });
 });
 

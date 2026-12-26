@@ -71,6 +71,22 @@ describe("a book's page", () => {
     expect(await screen.findByText(/reaches page 11, which is past 10/)).toBeInTheDocument();
   });
 
+  it("shows no progress for a finished book that has no entries", async () => {
+    const book = makeBook({ title: "Persuasion", status: "finished", finishedOn: today });
+    await db.books.add(book);
+    window.location.hash = `#/books/${book.id}`;
+    render(<App />);
+    expect(await screen.findByText("300 pages")).toBeInTheDocument();
+    expect(screen.queryByText(/Page 0 of/)).toBeNull();
+  });
+
+  it("says so when deleting an entry reopens a finished book", async () => {
+    const { user } = await openBook({ status: "finished", finishedOn: today, totalPages: 11 });
+    await user.click(screen.getAllByRole("button", { name: /^Delete \d pages/ })[0] as HTMLElement);
+    expect(await screen.findByText(/Emma is back in Reading\./)).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByLabelText("Status")).toHaveValue("reading"));
+  });
+
   it("opens the new record after 'Read again'", async () => {
     const { user } = await openBook({ status: "finished", finishedOn: today });
     await user.click(screen.getByRole("button", { name: "Read again" }));

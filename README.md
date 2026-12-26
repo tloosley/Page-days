@@ -68,11 +68,13 @@ Where the specification left a gap, the app does the following.
 
 **Books**
 
-- You can mark a book as finished before its last page, for example to skip an index. Changing or deleting an entry's pages then returns it to Reading if it is not on its last page. Editing only the entry's date or note does not.
+- You can mark a book as finished before its last page, for example to skip an index. Correcting its entries then leaves it finished. A book that was on its last page goes back to Reading if a correction leaves it short.
 - You can add books in any status, so past reading can count towards the yearly goal.
-- "Read again" copies the title, author, page counts and colour. The status is Reading. The rating and notes stay with the first reading.
+- "Read again" copies the title, author, total pages and colour, and starts from page 0. The status is Reading. The rating and notes stay with the first reading.
 - You can't log pages against a finished or abandoned book until you change its status.
-- Moving an entry to before a book's start date moves the start date too.
+- A book's start date moves back if you log or move an entry to before it. If you then correct or delete that entry, it moves to the first entry left.
+- A finish date can't be before the last entry. Moving an entry later than it moves the finish date too.
+- On iPhone and iPad, if the share sheet fails, the app starts a download and asks whether the file saved. Only a "yes" counts as a backup.
 
 **Entries and goals**
 

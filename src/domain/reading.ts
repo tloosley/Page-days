@@ -1,17 +1,11 @@
 import type { Book, LocalDate, Session } from "./types";
 import { addDays, dateParts, daysBetween, startOfMonth, startOfWeek, startOfYear, weekdayIndex } from "./dates";
-import { sumPages } from "./progress";
+import { earliestDate, sumPages } from "./progress";
 
 export function pagesByDate(sessions: readonly Session[]): Map<LocalDate, number> {
   const totals = new Map<LocalDate, number>();
   for (const { date, pages } of sessions) totals.set(date, (totals.get(date) ?? 0) + pages);
   return totals;
-}
-
-export function earliestDate(sessions: readonly Session[]): LocalDate | undefined {
-  let earliest: LocalDate | undefined;
-  for (const { date } of sessions) if (!earliest || date < earliest) earliest = date;
-  return earliest;
 }
 
 export function currentStreak(totals: ReadonlyMap<LocalDate, number>, today: LocalDate): number {
