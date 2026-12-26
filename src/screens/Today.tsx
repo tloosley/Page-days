@@ -69,7 +69,7 @@ function Reading() {
             <span className="text-muted">of {count(goal, "page")}</span>
           </p>
           <p className="pb-1 text-right">
-            {streak > 0 ? `${count(streak, "day")} streak` : <span className="text-muted">No streak yet</span>}
+            {streak > 0 ? `${formatNumber(streak)}-day streak` : <span className="text-muted">No streak yet</span>}
           </p>
         </div>
         <Bar value={pagesToday} max={goal} label="Pages read today against your goal" />

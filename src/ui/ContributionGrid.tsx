@@ -54,7 +54,7 @@ const Square = memo(function Square({
       aria-label={`${formatLongDate(date)}, ${count(pages, "page")}`}
       className={`size-4 rounded-[3px] ${LEVEL_CLASSES[level]} ${
         isToday ? "inset-ring-2 inset-ring-ink" : ""
-      } ${selected ? "ring-2 ring-ink" : ""} focus-visible:outline-offset-3`}
+      } ${selected ? "ring-2 ring-ink ring-offset-1 ring-offset-paper" : ""} focus-visible:outline-offset-3`}
     />
   );
 });

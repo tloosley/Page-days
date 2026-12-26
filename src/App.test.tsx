@@ -32,7 +32,7 @@ describe("the main flow", () => {
     expect(square(today)).toHaveAccessibleName(`${formatLongDate(today)}, 24 pages`);
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(screen.getByRole("progressbar", { name: /today/ })).toHaveAttribute("aria-valuetext", "24 of 20");
-    expect(screen.getByText("1 day streak")).toBeInTheDocument();
+    expect(screen.getByText("1-day streak")).toBeInTheDocument();
     expect(screen.getByText(/Page 24 of 300/)).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Undo" }));
