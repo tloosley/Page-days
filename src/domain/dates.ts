@@ -92,6 +92,15 @@ export function formatDate(date: LocalDate): string {
   return `${day} ${shortMonthName(month)} ${year}`;
 }
 
+/** "today", "yesterday", "Sunday" within the last week, or "25 Dec 2026" */
+export function formatRecentDate(date: LocalDate, today: LocalDate): string {
+  const ago = daysBetween(date, today);
+  if (ago === 0) return "today";
+  if (ago === 1) return "yesterday";
+  if (ago > 1 && ago < 7) return WEEKDAYS[weekdayIndex(date)] ?? "";
+  return formatDate(date);
+}
+
 /** "25 December 2026" */
 export function formatLongDate(date: LocalDate): string {
   const { year, month, day } = dateParts(date);

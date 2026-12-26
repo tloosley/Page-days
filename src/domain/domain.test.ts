@@ -6,6 +6,7 @@ import {
   addDays,
   daysBetween,
   formatDate,
+  formatRecentDate,
   isLocalDate,
   startOfWeek,
   toLocalDate,
@@ -26,8 +27,10 @@ import {
   computeStats,
   currentStreak,
   estimateFinish,
+  lastDayRead,
   longestStreak,
   pagesByDate,
+  readingRhythm,
 } from "./reading";
 import { DEFAULT_SETTINGS, type Goal } from "./types";
 
@@ -109,6 +112,30 @@ describe("streaks", () => {
     const dates = ["2026-03-01", "2026-03-02", "2026-03-03", "2026-03-03", "2026-05-01", "2026-05-02"];
     expect(longestStreak(pagesByDate(dates.map((date) => makeSession(date, 1))), TODAY)).toBe(3);
     expect(longestStreak(new Map(), TODAY)).toBe(0);
+  });
+});
+
+describe("reading rhythm", () => {
+  const rhythm = (...daysAgo: number[]) => {
+    const totals = pagesByDate(daysAgo.map((ago) => makeSession(addDays(TODAY, -ago), 5)));
+    return readingRhythm(totals, addDays(TODAY, -Math.max(...daysAgo)), TODAY);
+  };
+
+  it("counts days read in the last 28", () => {
+    expect(rhythm(0, 1, 3, 27, 28, 60)).toEqual({ daysRead: 4, days: 28 });
+  });
+  it("does not count today against the reader until it has pages", () => {
+    expect(rhythm(1, 2, 3)).toEqual({ daysRead: 3, days: 3 });
+    expect(rhythm(1, 28)).toEqual({ daysRead: 2, days: 28 });
+  });
+  it("starts from the first entry and waits for three days", () => {
+    expect(rhythm(0, 4)).toEqual({ daysRead: 2, days: 5 });
+    expect(rhythm(0, 1)).toBeNull();
+    expect(readingRhythm(new Map(), undefined, TODAY)).toBeNull();
+  });
+  it("says nothing after a long gap", () => {
+    expect(rhythm(40, 41)).toBeNull();
+    expect(lastDayRead(pagesByDate([makeSession("2026-06-01", 1), makeSession("2026-05-01", 1)]), TODAY)).toBe("2026-06-01");
   });
 });
 
@@ -276,6 +303,11 @@ describe("dates", () => {
     expect(weekdayIndex("2026-07-13")).toBe(0);
     expect(startOfWeek("2026-07-19")).toBe("2026-07-13");
     expect(startOfWeek("2026-07-13")).toBe("2026-07-13");
+  });
+
+  it("names recent days", () => {
+    const names = [0, 1, 2, 6, 7].map((ago) => formatRecentDate(addDays(TODAY, -ago), TODAY));
+    expect(names).toEqual(["today", "yesterday", "Monday", "Thursday", "8 Jul 2026"]);
   });
 
   it("formats dates in British English", () => {

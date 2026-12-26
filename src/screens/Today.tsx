@@ -1,22 +1,22 @@
 import { useState } from "react";
-import { Link } from "react-router";
 import { isLoggable, sortByRecentlyRead } from "../domain/books";
-import { addDays, formatDate, weekdayIndex, WEEKDAYS } from "../domain/dates";
+import { addDays, formatDate, formatRecentDate, weekdayIndex, WEEKDAYS } from "../domain/dates";
 import { goalOn } from "../domain/goals";
 import { gridStart } from "../domain/grid";
-import { compareSessions, currentPage } from "../domain/progress";
-import { currentStreak } from "../domain/reading";
+import { compareSessions } from "../domain/progress";
+import { currentStreak, lastDayRead, readingRhythm } from "../domain/reading";
 import { count, formatNumber } from "../domain/text";
 import type { LocalDate } from "../domain/types";
 import { useAppData } from "../ui/AppData";
 import { BackupReminder } from "../ui/BackupReminder";
 import { BookForm } from "../ui/BookForm";
-import { Bar, BookProgress, Cover, EstimatedFinish } from "../ui/bookParts";
+import { Bar } from "../ui/bookParts";
 import { ContributionGrid } from "../ui/ContributionGrid";
 import { EntryList } from "../ui/EntryList";
 import { BackIcon, ForwardIcon, PlusIcon } from "../ui/icons";
 import { InstallNotice } from "../ui/InstallNotice";
 import { Page } from "../ui/Page";
+import { ReadingBooks } from "../ui/ReadingBooks";
 import { useSheets } from "../ui/sheetContext";
 
 function withWeekday(date: LocalDate): string {
@@ -59,7 +59,9 @@ function Reading() {
   const pagesToday = pagesByDate.get(today) ?? 0;
   const goal = goalOn(goals, today);
   const streak = currentStreak(pagesByDate, today);
-  const [active] = sortByRecentlyRead(
+  const rhythm = readingRhythm(pagesByDate, earliestEntry, today);
+  const lastRead = lastDayRead(pagesByDate, today);
+  const reading = sortByRecentlyRead(
     books.filter((book) => book.status === "reading"),
     sessionsByBook,
   );
@@ -73,10 +75,21 @@ function Reading() {
             <span className="text-muted">of {count(goal, "page")}</span>
           </p>
           <p className="pb-1 text-right">
-            {streak > 0 ? `${formatNumber(streak)}-day streak` : <span className="text-muted">No streak yet</span>}
+            {streak > 0 ? (
+              `${formatNumber(streak)}-day streak`
+            ) : (
+              <span className="text-muted">
+                {lastRead ? `Last read ${formatRecentDate(lastRead, today)}` : "Nothing logged yet"}
+              </span>
+            )}
           </p>
         </div>
         <Bar value={pagesToday} max={goal} label="Pages read today against your goal" />
+        {rhythm && (
+          <p className="mt-2">
+            Read on {rhythm.daysRead} of the last {rhythm.days} days
+          </p>
+        )}
       </section>
 
       <section aria-label="Reading history">
@@ -91,45 +104,14 @@ function Reading() {
         <DayDetails date={selected} onSelect={select} />
       </section>
 
-      {active && (
-        <section aria-labelledby="current-book" className="card">
-          <h2 id="current-book" className="sr-only">
-            Current book
-          </h2>
-          <div className="flex gap-3">
-            <Cover book={active} />
-            <div className="min-w-0 flex-1 space-y-2">
-              <div>
-                <Link
-                  to={`/books/${active.id}`}
-                  className="-my-2.5 inline-flex min-h-11 min-w-11 items-center font-semibold underline-offset-4 hover:underline"
-                >
-                  {active.title}
-                </Link>
-                {active.author && <p className="text-sm text-muted">{active.author}</p>}
-              </div>
-              <BookProgress book={active} sessions={sessionsByBook.get(active.id) ?? []} />
-              <EstimatedFinish book={active} sessions={sessionsByBook.get(active.id) ?? []} />
-              {currentPage(active, sessionsByBook.get(active.id) ?? []) >= active.totalPages && (
-                <button
-                  type="button"
-                  className="btn btn-secondary"
-                  onClick={() => open({ kind: "finish", book: active })}
-                >
-                  Mark as finished
-                </button>
-              )}
-            </div>
-          </div>
-        </section>
-      )}
+      {reading.length > 0 && <ReadingBooks books={reading} />}
 
       <div className="sticky bottom-(--tab-bar) z-10 -mx-1 bg-paper px-1 py-3">
         {books.some(isLoggable) ? (
           <button
             type="button"
             className="btn btn-primary min-h-12 w-full"
-            onClick={() => open({ kind: "log", bookId: active?.id })}
+            onClick={() => open({ kind: "log", bookId: reading[0]?.id })}
           >
             <PlusIcon className="size-5" />
             Log reading
