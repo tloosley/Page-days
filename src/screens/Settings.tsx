@@ -1,0 +1,360 @@
+import { useRef, useState, type FormEvent, type ReactNode } from "react";
+import {
+  deleteAllData,
+  exportBackup,
+  importBackup,
+  setDailyGoal,
+  updateSettings,
+} from "../db/actions";
+import { UserError } from "../db/errors";
+import { parseBackup, summarise, type BackupFile, type BackupSummary } from "../domain/backup";
+import { formatDate, toLocalDate } from "../domain/dates";
+import { goalOn } from "../domain/goals";
+import { count, parseWholeNumber } from "../domain/text";
+import type { Theme } from "../domain/types";
+import { useAppData } from "../ui/AppData";
+import { Field, FormError, NumberInput, Segmented, TextInput } from "../ui/fields";
+import { useFormGuard } from "../ui/formGuard";
+import { Page } from "../ui/Page";
+import { saveJsonFile } from "../ui/saveFile";
+import { Sheet } from "../ui/Sheet";
+import { useToast } from "../ui/Toast";
+import { useSave } from "../ui/useSave";
+
+export function SettingsScreen() {
+  return (
+    <Page title="Settings" back={{ to: "/", label: "Back to Today" }}>
+      <div className="space-y-6">
+        <Goals />
+        <Appearance />
+        <Backup />
+        <DeleteEverything />
+      </div>
+    </Page>
+  );
+}
+
+function Section({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section className="card space-y-4">
+      <h2 className="text-lg font-semibold">{title}</h2>
+      {children}
+    </section>
+  );
+}
+
+function Goals() {
+  const { goals, settings, today } = useAppData();
+  return (
+    <Section title="Goals">
+      <GoalForm
+        label="Pages a day"
+        hint="A new goal starts today. Earlier days keep the goal they had."
+        saved={String(goalOn(goals, today))}
+        onSave={async (text) => {
+          const pages = parseWholeNumber(text);
+          if (!pages) throw new UserError("Enter a whole number of pages, 1 or more.");
+          await setDailyGoal(pages);
+        }}
+      />
+      <GoalForm
+        label="Books a year (optional)"
+        hint="Leave this empty for no yearly goal."
+        saved={settings.yearlyBookGoal ? String(settings.yearlyBookGoal) : ""}
+        onSave={async (text) => {
+          const books = parseWholeNumber(text);
+          if (text.trim() && !books) {
+            throw new UserError("Enter a whole number of books, 1 or more, or leave it empty.");
+          }
+          await updateSettings({ yearlyBookGoal: books ?? undefined });
+        }}
+      />
+    </Section>
+  );
+}
+
+function GoalForm({
+  label,
+  hint,
+  saved,
+  onSave,
+}: {
+  label: string;
+  hint: string;
+  saved: string;
+  onSave: (text: string) => Promise<void>;
+}) {
+  const toast = useToast();
+  const { saving, error, run } = useSave();
+  // Null while the field shows the saved value.
+  const [draft, setDraft] = useState<string | null>(null);
+  const dirty = draft !== null && draft !== saved;
+  useFormGuard(dirty);
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    const done = await run(async () => {
+      await onSave(draft ?? saved);
+      return true;
+    });
+    if (!done) return;
+    setDraft(null);
+    toast({ message: "Goal saved." });
+  }
+
+  return (
+    <form noValidate className="space-y-2" onSubmit={(event) => void submit(event)}>
+      <Field label={label} hint={hint}>
+        {(props) => (
+          <div className="flex gap-2">
+            <NumberInput {...props} value={draft ?? saved} onChange={setDraft} />
+            <button
+              type="submit"
+              className="btn btn-secondary shrink-0"
+              aria-label={`Save ${label}`}
+              disabled={saving}
+            >
+              Save
+            </button>
+          </div>
+        )}
+      </Field>
+      <FormError message={error} />
+    </form>
+  );
+}
+
+function Appearance() {
+  const { settings } = useAppData();
+  const { error, run } = useSave();
+  return (
+    <Section title="Appearance">
+      <Segmented<Theme>
+        legend="Theme"
+        value={settings.theme}
+        onChange={(theme) => void run(() => updateSettings({ theme }))}
+        options={[
+          { value: "system", label: "System" },
+          { value: "light", label: "Light" },
+          { value: "dark", label: "Dark" },
+        ]}
+      />
+      <FormError message={error} />
+    </Section>
+  );
+}
+
+function Backup() {
+  const { settings, today } = useAppData();
+  const toast = useToast();
+  const { saving, error, run } = useSave();
+  const picker = useRef<HTMLInputElement>(null);
+  const [problems, setProblems] = useState<string[]>([]);
+  const [pending, setPending] = useState<BackupFile | null>(null);
+
+  async function exportData() {
+    const saved = await run(async () => {
+      const file = await exportBackup();
+      if (!(await saveJsonFile(`page-days-${today}.json`, file))) return false;
+      await updateSettings({ lastBackupAt: file.exportedAt });
+      return true;
+    });
+    if (saved) toast({ message: "Backup exported." });
+  }
+
+  async function readFile(file: File | undefined) {
+    if (!file) return;
+    setPending(null);
+    try {
+      const parsed = parseBackup(await file.text(), today);
+      setProblems(parsed.ok ? [] : parsed.errors);
+      if (parsed.ok) setPending(parsed.backup);
+    } catch {
+      setProblems(["The file could not be read."]);
+    }
+  }
+
+  return (
+    <Section title="Backup">
+      <p>
+        Your books are stored only on this device. Export a backup now and then, and keep it
+        somewhere safe.
+      </p>
+      <p className="text-muted">
+        {settings.lastBackupAt
+          ? `Last backup: ${formatDate(toLocalDate(new Date(settings.lastBackupAt)))}`
+          : "No backup yet"}
+      </p>
+      <div className="flex flex-col gap-3 sm:flex-row">
+        <button
+          type="button"
+          className="btn btn-primary flex-1"
+          disabled={saving}
+          onClick={() => void exportData()}
+        >
+          Export backup
+        </button>
+        <button
+          type="button"
+          className="btn btn-secondary flex-1"
+          onClick={() => picker.current?.click()}
+        >
+          Import backup
+        </button>
+      </div>
+      <input
+        ref={picker}
+        type="file"
+        accept=".json,application/json"
+        aria-label="Backup file"
+        hidden
+        onChange={(event) => {
+          void readFile(event.target.files?.[0]);
+          // Lets the same file be chosen again after it has been corrected.
+          event.target.value = "";
+        }}
+      />
+      <FormError message={error} />
+      <div role="alert">
+        {problems.length > 0 && (
+          <div className="rounded-lg border border-danger px-3 py-2 text-danger">
+            <p>This file can’t be imported. Your data has not been changed.</p>
+            <ul className="mt-1 list-disc pl-5 text-sm">
+              {problems.slice(0, 5).map((problem) => (
+                <li key={problem}>{problem}</li>
+              ))}
+            </ul>
+            {problems.length > 5 && (
+              <p className="mt-1 text-sm">And {count(problems.length - 5, "more problem")}.</p>
+            )}
+          </div>
+        )}
+      </div>
+      {pending && <ImportSheet backup={pending} onClose={() => setPending(null)} />}
+    </Section>
+  );
+}
+
+function describe(summary: BackupSummary): string {
+  const totals = `${count(summary.books, "book")}, ${count(summary.sessions, "reading session")} and ${count(summary.pages, "page")}`;
+  return summary.firstDate && summary.lastDate
+    ? `${totals}, from ${formatDate(summary.firstDate)} to ${formatDate(summary.lastDate)}`
+    : totals;
+}
+
+function ImportSheet({ backup, onClose }: { backup: BackupFile; onClose: () => void }) {
+  const current = useAppData();
+  const toast = useToast();
+  const { saving, error, run } = useSave();
+
+  async function confirm() {
+    const done = await run(async () => {
+      await importBackup(backup);
+      return true;
+    });
+    if (!done) return;
+    onClose();
+    toast({ message: "Backup imported." });
+  }
+
+  return (
+    <Sheet title="Replace all data?" onClose={onClose}>
+      <div className="space-y-4">
+        <dl className="space-y-3">
+          <div>
+            <dt className="font-medium">
+              In the backup from {formatDate(toLocalDate(new Date(backup.exportedAt)))}
+            </dt>
+            <dd>{describe(summarise(backup.data))}</dd>
+          </div>
+          <div>
+            <dt className="font-medium">On this device now</dt>
+            <dd>{describe(summarise(current))}</dd>
+          </div>
+        </dl>
+        <p>
+          Importing replaces everything on this device, including goals and settings. You can’t undo
+          this.
+        </p>
+        <FormError message={error} />
+        <div className="flex gap-3">
+          <button type="button" className="btn btn-secondary flex-1" onClick={onClose} data-autofocus>
+            Cancel
+          </button>
+          <button
+            type="button"
+            className="btn btn-danger flex-1"
+            disabled={saving}
+            onClick={() => void confirm()}
+          >
+            Replace all data
+          </button>
+        </div>
+      </div>
+    </Sheet>
+  );
+}
+
+const CONFIRMATION = "DELETE";
+
+function DeleteEverything() {
+  const [open, setOpen] = useState(false);
+  return (
+    <Section title="Delete all data">
+      <p>This removes every book, reading session, goal and setting from this device.</p>
+      <button type="button" className="btn btn-danger w-full" onClick={() => setOpen(true)}>
+        Delete all data
+      </button>
+      {open && <DeleteSheet onClose={() => setOpen(false)} />}
+    </Section>
+  );
+}
+
+function DeleteSheet({ onClose }: { onClose: () => void }) {
+  const toast = useToast();
+  const { saving, error, run } = useSave();
+  const [typed, setTyped] = useState("");
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    const done = await run(async () => {
+      if (typed.trim().toUpperCase() !== CONFIRMATION) {
+        throw new UserError(`Type ${CONFIRMATION} to confirm.`);
+      }
+      await deleteAllData();
+      return true;
+    });
+    if (!done) return;
+    onClose();
+    toast({ message: "All data deleted." });
+  }
+
+  return (
+    <Sheet title="Delete all data?" onClose={onClose}>
+      <form noValidate className="space-y-4" onSubmit={(event) => void submit(event)}>
+        <p>You can’t undo this. If you might want your reading history again, export a backup first.</p>
+        <Field label={`Type ${CONFIRMATION} to confirm`}>
+          {(props) => (
+            <TextInput
+              {...props}
+              data-autofocus
+              autoCapitalize="characters"
+              spellCheck={false}
+              value={typed}
+              onChange={setTyped}
+            />
+          )}
+        </Field>
+        <FormError message={error} />
+        <div className="flex gap-3">
+          <button type="button" className="btn btn-secondary flex-1" onClick={onClose}>
+            Cancel
+          </button>
+          <button type="submit" className="btn btn-danger flex-1" disabled={saving}>
+            Delete everything
+          </button>
+        </div>
+      </form>
+    </Sheet>
+  );
+}

@@ -1,0 +1,49 @@
+import Dexie, { type EntityTable } from "dexie";
+import { toLocalDate } from "../domain/dates";
+import {
+  DEFAULT_PAGES_PER_DAY,
+  DEFAULT_SETTINGS,
+  type AppData,
+  type Book,
+  type Goal,
+  type Session,
+  type Settings,
+} from "../domain/types";
+
+class PageDaysDb extends Dexie {
+  books!: EntityTable<Book, "id">;
+  sessions!: EntityTable<Session, "id">;
+  goals!: EntityTable<Goal, "effectiveFrom">;
+  settings!: EntityTable<Settings, "id">;
+
+  constructor() {
+    super("page-days");
+    this.version(1).stores({
+      books: "id, status",
+      sessions: "id, bookId, date",
+      goals: "effectiveFrom",
+      settings: "id",
+    });
+    // Runs once, in the transaction that creates the database.
+    this.on("populate", () => this.addDefaults());
+  }
+
+  async addDefaults(): Promise<void> {
+    await this.goals.add({
+      effectiveFrom: toLocalDate(new Date()),
+      pagesPerDay: DEFAULT_PAGES_PER_DAY,
+    });
+    await this.settings.add(DEFAULT_SETTINGS);
+  }
+}
+
+export const db = new PageDaysDb();
+
+export function readAll(): Promise<AppData> {
+  return db.transaction("r", db.books, db.sessions, db.goals, db.settings, async () => ({
+    books: await db.books.toArray(),
+    sessions: await db.sessions.toArray(),
+    goals: await db.goals.toArray(),
+    settings: (await db.settings.get("settings")) ?? DEFAULT_SETTINGS,
+  }));
+}
