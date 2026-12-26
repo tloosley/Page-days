@@ -16,6 +16,9 @@
   --accent-soft: #e3ecdd;
   --danger: #a3341f;
   --on-danger: #ffffff;
+  --shelf: #c9ad82;
+  --shelf-edge: #a58658;
+  --shelf-back: #efe7d8;
   --level-0: #e9e3d8;
   --level-1: #b5d3ae;
   --level-2: #7fb37f;
@@ -37,6 +40,9 @@
   --accent-soft: #29382a;
   --danger: #f0998a;
   --on-danger: #2a0f0a;
+  --shelf: #5f4b34;
+  --shelf-edge: #413220;
+  --shelf-back: #25201a;
   --level-0: #302c27;
   --level-1: #2b5034;
   --level-2: #3f7a4a;
@@ -130,6 +136,22 @@
   }
 }
 
+/* One board under each row of books, however many rows there are. */
+.shelf {
+  --row: 11.75rem;
+  --board: 0.75rem;
+  background: linear-gradient(
+      transparent calc(100% - var(--board)),
+      var(--shelf) calc(100% - var(--board)) calc(100% - 3px),
+      var(--shelf-edge) calc(100% - 3px)
+    )
+    0 0 / 100% var(--row) var(--shelf-back);
+}
+.shelf > li {
+  height: var(--row);
+  padding-bottom: var(--board);
+}
+
 .finish-book {
   perspective: 40rem;
   transform-style: preserve-3d;
@@ -140,6 +162,12 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
+  .shelf-book {
+    transition: translate 120ms ease-out;
+  }
+  .shelf-book:active {
+    translate: 0 -0.25rem;
+  }
   /* The book starts open, and its last pages and cover close over it from the left. */
   .finish-book {
     animation: finish-settle 1500ms ease-in-out both;

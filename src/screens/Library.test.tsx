@@ -26,6 +26,26 @@ describe("the library", () => {
     await user.type(screen.getByLabelText("Search by title or author"), "x");
     expect(screen.getByText("No books match your search.")).toBeVisible();
   });
+
+  it("stands books being read and finished on shelves, and lists search results in detail", async () => {
+    const reading = makeBook({ title: "Emma", author: "Jane Austen" });
+    const finished = makeBook({ title: "Dune", status: "finished", finishedOn: "2026-03-01", rating: 4.5 });
+    await db.books.bulkAdd([reading, finished]);
+    await db.sessions.add(makeSession(today, 30, { bookId: reading.id }));
+    window.location.hash = "#/library";
+    const user = userEvent.setup();
+    render(<App />);
+    const shelf = within(await screen.findByRole("list", { name: "Reading 1" }));
+    expect(shelf.getByRole("link", { name: /^Emma ?Jane Austen ?, page 30 of 300, ?10%$/ })).toBeVisible();
+    const spine = within(screen.getByRole("list", { name: "Finished 1" })).getByRole("link");
+    expect(spine).toHaveAccessibleName(/^Dune ?, finished 1 Mar 2026, 4½ out of 5$/);
+
+    await user.type(screen.getByLabelText("Search by title or author"), "dune");
+    expect(screen.getByText("Finished 1 Mar 2026 · 4½ out of 5")).toBeVisible();
+    await user.clear(screen.getByLabelText("Search by title or author"));
+    await user.click(screen.getByRole("link", { name: /^Dune/ }));
+    expect(await screen.findByRole("heading", { level: 1, name: "Dune" })).toBeVisible();
+  });
 });
 
 describe("a book's page", () => {
