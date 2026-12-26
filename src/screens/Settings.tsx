@@ -13,9 +13,10 @@ import { goalOn } from "../domain/goals";
 import { countPassages } from "../domain/passages";
 import { count, parseWholeNumber } from "../domain/text";
 import type { Theme } from "../domain/types";
+import { applyUpdate, checkForUpdate, useUpdateReady, type UpdateCheck } from "../pwa";
 import { useAppData } from "../ui/AppData";
 import { Field, FormError, NumberInput, Segmented, TextInput } from "../ui/fields";
-import { useFormGuard } from "../ui/formGuard";
+import { useFormGuard, useFormOpen } from "../ui/formGuard";
 import { Page } from "../ui/Page";
 import { saveJsonFile } from "../ui/saveFile";
 import { Sheet } from "../ui/Sheet";
@@ -30,6 +31,7 @@ export function SettingsScreen() {
         <Appearance />
         <QuotesAndThoughts />
         <Backup />
+        <Updates />
         <DeleteEverything />
       </div>
     </Page>
@@ -375,6 +377,47 @@ function ImportSheet({ backup, onClose }: { backup: BackupFile; onClose: () => v
         </div>
       </div>
     </Sheet>
+  );
+}
+
+const CHECK_MESSAGES: Record<UpdateCheck, string> = {
+  ready: "",
+  latest: "You have the latest version.",
+  failed: "Couldn’t check for updates. Connect to the internet and try again.",
+};
+
+function Updates() {
+  const ready = useUpdateReady();
+  const formOpen = useFormOpen();
+  const [checking, setChecking] = useState(false);
+  const [result, setResult] = useState<UpdateCheck>("ready");
+
+  async function check() {
+    setChecking(true);
+    setResult(await checkForUpdate());
+    setChecking(false);
+  }
+
+  return (
+    <Section title="App updates">
+      <p>
+        {ready
+          ? "A new version is ready. Your books and settings stay as they are."
+          : "Page Days looks for new versions when you open it. You can also check now."}
+      </p>
+      {ready && formOpen && <p>Save the goal you’re changing first.</p>}
+      <button
+        type="button"
+        className={`btn w-full ${ready ? "btn-primary" : "btn-secondary"}`}
+        disabled={ready ? formOpen : checking}
+        onClick={() => (ready ? applyUpdate() : void check())}
+      >
+        {ready ? "Refresh to update" : checking ? "Checking…" : "Check for updates"}
+      </button>
+      <p role="status" className="text-muted empty:hidden">
+        {!checking && !ready && CHECK_MESSAGES[result]}
+      </p>
+    </Section>
   );
 }
 
