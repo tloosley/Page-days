@@ -1,10 +1,12 @@
 import type { ReactNode } from "react";
+import { Link } from "react-router";
 import { dateParts, monthName, WEEKDAYS } from "../domain/dates";
 import { computeStats } from "../domain/reading";
 import { count, formatNumber } from "../domain/text";
 import { useAppData } from "../ui/AppData";
 import { BarChart } from "../ui/BarChart";
 import { Bar } from "../ui/bookParts";
+import { ForwardIcon } from "../ui/icons";
 import { Page } from "../ui/Page";
 
 export function StatsScreen() {
@@ -49,6 +51,13 @@ export function StatsScreen() {
             unit={stats.averageDays === 1 ? "pages, today only" : `pages, last ${stats.averageDays} days`}
           />
         </dl>
+        <Link to={`/year/${year}`} className="card flex items-center gap-3 py-3 hover:bg-sunken">
+          <span className="min-w-0 flex-1">
+            <span className="block font-semibold">Your year</span>
+            <span className="block text-sm text-muted">{year} day by day, and the books you finished</span>
+          </span>
+          <ForwardIcon className="size-5 shrink-0 text-muted" />
+        </Link>
         <BarChart
           title={`Pages by weekday, ${year}`}
           bars={WEEKDAYS.map((label, index) => ({ label, value: stats.byWeekday[index] ?? 0 }))}
@@ -62,7 +71,7 @@ export function StatsScreen() {
   );
 }
 
-function Stat({
+export function Stat({
   label,
   value,
   unit,

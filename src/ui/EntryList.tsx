@@ -1,5 +1,5 @@
 import { Link } from "react-router";
-import { deleteEntry } from "../db/actions";
+import { deleteEntry, describeBookEffect } from "../db/actions";
 import { describeError } from "../db/errors";
 import { formatDate } from "../domain/dates";
 import { count } from "../domain/text";
@@ -18,8 +18,10 @@ export function EntryList({ sessions, titleBy }: { sessions: readonly Session[];
 
   async function remove(session: Session) {
     try {
-      const { undo } = await deleteEntry(session.id);
-      toast({ message: `Deleted ${count(session.pages, "page")}.`, undo });
+      const before = books.find((book) => book.id === session.bookId);
+      const { value, undo } = await deleteEntry(session.id);
+      const effect = describeBookEffect(before, value.book);
+      toast({ message: `Deleted ${count(session.pages, "page")}.${effect}`, undo });
     } catch (error) {
       toast({ message: describeError(error) });
     }
@@ -36,7 +38,7 @@ export function EntryList({ sessions, titleBy }: { sessions: readonly Session[];
             <div className="min-w-0 flex-1 py-2">
               <p className="font-medium">
                 {titleBy === "book" ? (
-                  <Link to={`/books/${session.bookId}`} className="-my-2.5 inline-flex min-h-11 min-w-11 items-center underline-offset-4 hover:underline">
+                  <Link to={`/books/${session.bookId}`} className="-my-2.5 inline-block min-w-11 py-2.5 underline-offset-4 hover:underline">
                     {title}
                   </Link>
                 ) : (

@@ -13,6 +13,7 @@ import { EntryList } from "../ui/EntryList";
 import { Field, RatingInput } from "../ui/fields";
 import { PlusIcon } from "../ui/icons";
 import { Page } from "../ui/Page";
+import { PassageList } from "../ui/PassageList";
 import { useSheets } from "../ui/sheetContext";
 import { useToast } from "../ui/Toast";
 
@@ -24,7 +25,7 @@ export function BookScreen() {
 }
 
 function BookDetails({ book, sessions }: { book: Book; sessions: readonly Session[] }) {
-  const { books } = useAppData();
+  const { books, settings } = useAppData();
   const { open } = useSheets();
   const toast = useToast();
   const [againId, setAgainId] = useState<string | null>(null);
@@ -114,6 +115,12 @@ function BookDetails({ book, sessions }: { book: Book; sessions: readonly Sessio
             <p className="text-muted">No notes yet. Add some with “Edit book”.</p>
           )}
         </Section>
+
+        {settings.showPassages && (
+          <Section title="Quotes and thoughts">
+            <PassageList bookId={book.id} />
+          </Section>
+        )}
 
         <div className="grid grid-cols-2 gap-3">
           <button

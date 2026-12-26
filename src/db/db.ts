@@ -6,6 +6,7 @@ import {
   type AppData,
   type Book,
   type Goal,
+  type Passage,
   type Session,
   type Settings,
 } from "../domain/types";
@@ -13,6 +14,7 @@ import {
 class PageDaysDb extends Dexie {
   books!: EntityTable<Book, "id">;
   sessions!: EntityTable<Session, "id">;
+  passages!: EntityTable<Passage, "id">;
   goals!: EntityTable<Goal, "effectiveFrom">;
   settings!: EntityTable<Settings, "id">;
 
@@ -24,6 +26,8 @@ class PageDaysDb extends Dexie {
       goals: "effectiveFrom",
       settings: "id",
     });
+    // Tables that are not mentioned stay as they are.
+    this.version(2).stores({ passages: "id, bookId" });
     // Runs once, in the transaction that creates the database.
     this.on("populate", () => this.addDefaults());
   }
@@ -40,10 +44,17 @@ class PageDaysDb extends Dexie {
 export const db = new PageDaysDb();
 
 export function readAll(): Promise<AppData> {
-  return db.transaction("r", db.books, db.sessions, db.goals, db.settings, async () => ({
-    books: await db.books.toArray(),
-    sessions: await db.sessions.toArray(),
-    goals: await db.goals.toArray(),
-    settings: (await db.settings.get("settings")) ?? DEFAULT_SETTINGS,
-  }));
+  return db.transaction("r", db.books, db.sessions, db.passages, db.goals, db.settings, async () => {
+    const books = await db.books.toArray();
+    const bookIds = new Set(books.map((book) => book.id));
+    return {
+      books,
+      sessions: await db.sessions.toArray(),
+      // A tab still running the first release can delete a book without its passages. They must
+      // not reach a backup, because a file with records for a missing book can't be imported.
+      passages: (await db.passages.toArray()).filter((passage) => bookIds.has(passage.bookId)),
+      goals: await db.goals.toArray(),
+      settings: (await db.settings.get("settings")) ?? DEFAULT_SETTINGS,
+    };
+  });
 }

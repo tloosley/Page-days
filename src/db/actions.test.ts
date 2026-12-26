@@ -33,12 +33,12 @@ describe("logging", () => {
     expect(saved.value.session.pages).toBe(15);
   });
 
-  it("rejects entries past the last page, future dates and past 'now on page' without saving", async () => {
+  it("rejects entries past the last page, future dates and pages already reached without saving", async () => {
     const book = makeBook({ totalPages: 50 });
     await db.books.add(book);
     await expect(log(book.id, 51)).rejects.toThrow("past the last page");
     await expect(log(book.id, 5, addDays(today, 1))).rejects.toThrow("future");
-    await expect(log(book.id, 5, yesterday, "page")).rejects.toThrow("past date");
+    await expect(log(book.id, 0, yesterday, "page")).rejects.toThrow("Enter a page after 0");
     expect(await db.sessions.count()).toBe(0);
   });
 
@@ -50,6 +50,43 @@ describe("logging", () => {
     await saved.undo();
     expect(await db.books.get(book.id)).toEqual(book);
     expect(await db.sessions.count()).toBe(0);
+  });
+
+  it("moves pages from the next entry to a past date, and undo restores both exactly", async () => {
+    const book = makeBook({ totalPages: 110, startedOn: yesterday });
+    await db.books.add(book);
+    await db.sessions.bulkAdd([
+      makeSession(addDays(today, -5), 40, { bookId: book.id }),
+      makeSession(yesterday, 70, { bookId: book.id, note: "On the train" }),
+    ]);
+    const before = await readAll();
+    const date = addDays(today, -3);
+    const saved = await log(book.id, 70, date, "page");
+    expect(saved.value).toMatchObject({ session: { date, pages: 30 }, reachedEnd: false, movedFrom: { pages: 70 } });
+    const pages = (await db.sessions.orderBy("date").toArray()).map((session) => session.pages);
+    expect(pages).toEqual([40, 30, 40]);
+    expect(await db.books.get(book.id)).toMatchObject({ status: "reading", startedOn: date });
+    await saved.undo();
+    expect(await readAll()).toEqual(before);
+  });
+
+  it("changes nothing when the next entry has too few pages to move", async () => {
+    const book = makeBook();
+    await db.books.add(book);
+    await db.sessions.add(makeSession(today, 20, { bookId: book.id }));
+    const before = await readAll();
+    await expect(log(book.id, 20, yesterday, "page")).rejects.toThrow("highest page you can enter is 19");
+    expect(await readAll()).toEqual(before);
+  });
+
+  it("adds 'pages read' on a past date without touching later entries", async () => {
+    const book = makeBook();
+    const later = makeSession(today, 20, { bookId: book.id });
+    await db.books.add(book);
+    await db.sessions.add(later);
+    const saved = await log(book.id, 5, yesterday);
+    expect(saved.value.movedFrom).toBeUndefined();
+    expect(await db.sessions.get(later.id)).toEqual(later);
   });
 
   it("refuses to undo over a later change", async () => {
@@ -85,6 +122,14 @@ describe("logging", () => {
 });
 
 describe("books", () => {
+  it("rejects a finish date before the last entry", async () => {
+    const book = makeBook({ startedOn: addDays(today, -5) });
+    await db.books.add(book);
+    await db.sessions.add(makeSession(today, 5, { bookId: book.id }));
+    await expect(finishBook(book.id, yesterday)).rejects.toThrow("before the last entry");
+    await finishBook(book.id, today);
+  });
+
   it("rejects page counts that do not fit the entries", async () => {
     const { value: book } = await addBook({
       title: " Emma ", totalPages: 100, startPage: 10, colour: "teal", status: "reading",
@@ -112,11 +157,17 @@ describe("books", () => {
   });
 
   it("reads again with a new record and no entries", async () => {
-    const book = makeBook({ status: "finished", finishedOn: today, rating: 5, notes: "Loved it" });
+    const book = makeBook({
+      status: "finished",
+      startPage: 120,
+      finishedOn: today,
+      rating: 5,
+      notes: "Loved it",
+    });
     await db.books.add(book);
     const { value: again } = await readAgain(book.id);
     expect(again.id).not.toBe(book.id);
-    expect(again).toMatchObject({ title: book.title, totalPages: 300, status: "reading" });
+    expect(again).toMatchObject({ title: book.title, totalPages: 300, startPage: 0, status: "reading" });
     expect(again.finishedOn).toBeUndefined();
     expect(await db.books.get(book.id)).toEqual(book);
   });
@@ -156,7 +207,7 @@ describe("backup", () => {
     const invalid = {
       "not JSON": "{",
       "another app's file": "[]",
-      "a newer version": JSON.stringify({ ...good, version: 2 }),
+      "a newer version": JSON.stringify({ ...good, version: 3 }),
       "missing books": change({ books: undefined }),
       "a fractional page count": change({ sessions: [{ ...first, pages: 1.5 }, ...others] }),
       "an impossible date": change({ sessions: [{ ...first, date: "2026-02-30" }, ...others] }),

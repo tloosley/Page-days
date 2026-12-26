@@ -32,6 +32,20 @@ export interface Session {
   updatedAt: string;
 }
 
+export const PASSAGE_KINDS = ["quote", "thought"] as const;
+export type PassageKind = (typeof PASSAGE_KINDS)[number];
+
+/** Something kept from a book: words copied from it, or the reader's own about it. */
+export interface Passage {
+  id: string;
+  bookId: string;
+  kind: PassageKind;
+  text: string;
+  page?: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface Goal {
   effectiveFrom: LocalDate;
   pagesPerDay: number;
@@ -45,11 +59,14 @@ export interface Settings {
   yearlyBookGoal?: number;
   theme: Theme;
   lastBackupAt?: string;
+  /** Quotes and thoughts are optional, and off unless this is true. */
+  showPassages?: boolean;
 }
 
 export interface AppData {
   books: Book[];
   sessions: Session[];
+  passages: Passage[];
   goals: Goal[];
   settings: Settings;
 }

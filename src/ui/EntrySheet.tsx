@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { updateEntry } from "../db/actions";
+import { describeBookEffect, updateEntry } from "../db/actions";
 import { currentPage } from "../domain/progress";
 import { count, parseWholeNumber } from "../domain/text";
 import type { Session } from "../domain/types";
@@ -35,7 +35,7 @@ export function EntrySheet({ session }: { session: Session }) {
       updateEntry(session.id, { pages: parseWholeNumber(pages), date, note }),
     );
     if (!saved) return;
-    const notice = { message: "Entry updated.", undo: saved.undo };
+    const notice = { message: `Entry updated.${describeBookEffect(book, saved.value.book)}`, undo: saved.undo };
     if (saved.value.reachedEnd) {
       open({ kind: "finish", book: saved.value.book, notice });
     } else {

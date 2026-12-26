@@ -1,4 +1,4 @@
-import type { Book, LocalDate, Session } from "../domain/types";
+import type { Book, LocalDate, Passage, Session } from "../domain/types";
 
 const STAMP = "2026-01-01T09:00:00.000Z";
 let next = 0;
@@ -25,6 +25,19 @@ export function makeSession(date: LocalDate, pages: number, fields: Partial<Sess
     bookId: "book",
     date,
     pages,
+    createdAt: STAMP,
+    updatedAt: STAMP,
+    ...fields,
+  };
+}
+
+export function makePassage(fields: Partial<Passage> = {}): Passage {
+  next += 1;
+  return {
+    id: `passage-${next}`,
+    bookId: "book",
+    kind: "quote",
+    text: "It was a dark and stormy night",
     createdAt: STAMP,
     updatedAt: STAMP,
     ...fields,

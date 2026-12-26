@@ -1,17 +1,11 @@
 import type { Book, LocalDate, Session } from "./types";
 import { addDays, dateParts, daysBetween, startOfMonth, startOfWeek, startOfYear, weekdayIndex } from "./dates";
-import { sumPages } from "./progress";
+import { earliestDate, sumPages } from "./progress";
 
 export function pagesByDate(sessions: readonly Session[]): Map<LocalDate, number> {
   const totals = new Map<LocalDate, number>();
   for (const { date, pages } of sessions) totals.set(date, (totals.get(date) ?? 0) + pages);
   return totals;
-}
-
-export function earliestDate(sessions: readonly Session[]): LocalDate | undefined {
-  let earliest: LocalDate | undefined;
-  for (const { date } of sessions) if (!earliest || date < earliest) earliest = date;
-  return earliest;
 }
 
 export function currentStreak(totals: ReadonlyMap<LocalDate, number>, today: LocalDate): number {
@@ -37,6 +31,42 @@ export function longestStreak(totals: ReadonlyMap<LocalDate, number>, today: Loc
     previous = day;
   }
   return longest;
+}
+
+export interface Rhythm {
+  daysRead: number;
+  days: number;
+}
+
+const RHYTHM_DAYS = 28;
+const SHORTEST_RHYTHM = 3;
+
+/**
+ * How many recent days had reading, which one missed day barely changes. Like the
+ * streak, today counts only once it has pages. Null until there is something to say.
+ */
+export function readingRhythm(
+  totals: ReadonlyMap<LocalDate, number>,
+  firstEntry: LocalDate | undefined,
+  today: LocalDate,
+): Rhythm | null {
+  if (!firstEntry) return null;
+  const read = (date: LocalDate) => (totals.get(date) ?? 0) > 0;
+  const end = read(today) ? today : addDays(today, -1);
+  const days = Math.min(RHYTHM_DAYS, daysBetween(firstEntry, end) + 1);
+  if (days < SHORTEST_RHYTHM) return null;
+  let daysRead = 0;
+  for (let ago = 0; ago < days; ago += 1) if (read(addDays(end, -ago))) daysRead += 1;
+  return daysRead > 0 ? { daysRead, days } : null;
+}
+
+export function lastDayRead(
+  totals: ReadonlyMap<LocalDate, number>,
+  today: LocalDate,
+): LocalDate | undefined {
+  let last: LocalDate | undefined;
+  for (const [date, pages] of totals) if (pages > 0 && date <= today && (!last || date > last)) last = date;
+  return last;
 }
 
 export interface Estimate {

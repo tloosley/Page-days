@@ -1,11 +1,14 @@
 import {
   BOOK_STATUSES,
+  PASSAGE_KINDS,
   THEMES,
   type AppData,
   type Book,
   type BookStatus,
   type Goal,
   type LocalDate,
+  type Passage,
+  type PassageKind,
   type Rating,
   type Session,
   type Settings,
@@ -13,12 +16,13 @@ import {
 } from "./types";
 import { isBookColour } from "./books";
 import { addDays, daysBetween, isLocalDate, toLocalDate } from "./dates";
-import { EARLIEST_ENTRY_DATE, sumPages } from "./progress";
-import { earliestDate } from "./reading";
+import { EARLIEST_ENTRY_DATE, earliestDate, sumPages } from "./progress";
 import { formatNumber } from "./text";
 
 export const BACKUP_APP = "page-days";
-export const BACKUP_VERSION = 1;
+export const BACKUP_VERSION = 2;
+/** Version 1 files have no quotes or thoughts. */
+const READABLE_VERSIONS: readonly unknown[] = [1, BACKUP_VERSION];
 export const BACKUP_REMINDER_DAYS = 30;
 
 export interface BackupFile {
@@ -40,17 +44,19 @@ export function createBackup(data: AppData, exportedAt: string): BackupFile {
 export interface BackupSummary {
   books: number;
   sessions: number;
+  passages: number;
   pages: number;
   firstDate?: LocalDate;
   lastDate?: LocalDate;
 }
 
-export function summarise(data: Pick<AppData, "books" | "sessions">): BackupSummary {
+export function summarise(data: Pick<AppData, "books" | "sessions" | "passages">): BackupSummary {
   let lastDate: LocalDate | undefined;
   for (const { date } of data.sessions) if (!lastDate || date > lastDate) lastDate = date;
   return {
     books: data.books.length,
     sessions: data.sessions.length,
+    passages: data.passages.length,
     pages: sumPages(data.sessions),
     firstDate: earliestDate(data.sessions),
     lastDate,
@@ -138,6 +144,12 @@ class Reader {
     return "";
   }
 
+  boolean(fields: Fields, key: string, where: string): boolean {
+    const value = fields[key];
+    if (typeof value !== "boolean") this.error(where, `“${key}” must be true or false`);
+    return value === true;
+  }
+
   oneOf<T>(fields: Fields, key: string, where: string, allowed: readonly T[]): T {
     const value = fields[key] as T;
     if (!allowed.includes(value)) this.error(where, `“${key}” has an unknown value`);
@@ -162,7 +174,7 @@ export function parseBackup(text: string, today: LocalDate): ParsedBackup {
     return { ok: false, errors: ["This is not a Page Days backup."] };
   }
   const file = raw as Fields;
-  if (file.version !== BACKUP_VERSION) {
+  if (!READABLE_VERSIONS.includes(file.version)) {
     return {
       ok: false,
       errors: ["This backup was made by a different version of Page Days that this one cannot read."],
@@ -222,6 +234,25 @@ export function parseBackup(text: string, today: LocalDate): ParsedBackup {
     ];
   });
 
+  const passageFields = file.version === 1 ? [] : read.list(data.passages, "Quotes and thoughts");
+  const passages = passageFields.flatMap((value, index): Passage[] => {
+    const where = `Quote or thought ${index + 1}`;
+    const fields = read.object(value, where);
+    if (!fields) return [];
+    return [
+      compact<Passage>({
+        id: read.text(fields, "id", where),
+        bookId: read.text(fields, "bookId", where),
+        kind: read.oneOf<PassageKind>(fields, "kind", where, PASSAGE_KINDS),
+        text: read.text(fields, "text", where),
+        // It can be past the last page, if the book's page count was reduced after it was saved.
+        page: fields.page === undefined ? undefined : read.integer(fields, "page", where, 0),
+        createdAt: read.timestamp(fields, "createdAt", where),
+        updatedAt: read.timestamp(fields, "updatedAt", where),
+      }),
+    ];
+  });
+
   const goals = read.list(data.goals, "Goals").flatMap((value, index): Goal[] => {
     const where = `Goal ${index + 1}`;
     const fields = read.object(value, where);
@@ -246,10 +277,15 @@ export function parseBackup(text: string, today: LocalDate): ParsedBackup {
       settingsFields?.lastBackupAt === undefined
         ? undefined
         : read.timestamp(settingsFields, "lastBackupAt", "Settings"),
+    showPassages:
+      file.version === 1 || settingsFields?.showPassages === undefined
+        ? undefined
+        : read.boolean(settingsFields, "showPassages", "Settings"),
   });
 
   reportDuplicates(read, "Books", books.map((book) => book.id));
   reportDuplicates(read, "Entries", sessions.map((session) => session.id));
+  reportDuplicates(read, "Quotes and thoughts", passages.map((passage) => passage.id));
   reportDuplicates(read, "Goals", goals.map((goal) => goal.effectiveFrom));
 
   const pagesLeft = new Map(books.map((book) => [book.id, book.totalPages - book.startPage]));
@@ -257,6 +293,11 @@ export function parseBackup(text: string, today: LocalDate): ParsedBackup {
     const left = pagesLeft.get(session.bookId);
     if (left === undefined) read.error(`Entry ${index + 1}`, "belongs to a book that is not in the file");
     else pagesLeft.set(session.bookId, left - session.pages);
+  });
+  passages.forEach((passage, index) => {
+    if (!pagesLeft.has(passage.bookId)) {
+      read.error(`Quote or thought ${index + 1}`, "belongs to a book that is not in the file");
+    }
   });
   books.forEach((book, index) => {
     if ((pagesLeft.get(book.id) ?? 0) < 0) {
@@ -267,7 +308,12 @@ export function parseBackup(text: string, today: LocalDate): ParsedBackup {
   if (read.errors.length > 0) return { ok: false, errors: read.errors };
   return {
     ok: true,
-    backup: { app: BACKUP_APP, version: BACKUP_VERSION, exportedAt, data: { books, sessions, goals, settings } },
+    backup: {
+      app: BACKUP_APP,
+      version: BACKUP_VERSION,
+      exportedAt,
+      data: { books, sessions, passages, goals, settings },
+    },
   };
 }
 

@@ -1,6 +1,6 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../App";
 import { db, readAll } from "../db/db";
 import { createBackup } from "../domain/backup";
@@ -96,6 +96,46 @@ describe("settings", () => {
     render(<App />);
     await screen.findByRole("button", { name: "Log reading" });
     expect(screen.queryByText("Back up your reading")).toBeNull();
+  });
+});
+
+describe("exporting on an iPhone", () => {
+  function mockShare(share: () => Promise<void>) {
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue("iPhone");
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
+    Object.assign(navigator, { canShare: () => true, share });
+    Object.assign(URL, { createObjectURL: () => "blob:backup", revokeObjectURL: () => undefined });
+  }
+  afterEach(() => {
+    vi.restoreAllMocks();
+    Object.assign(navigator, { canShare: undefined, share: undefined });
+  });
+  const lastBackup = async () => (await readAll()).settings.lastBackupAt;
+
+  it("records a backup that was shared, but not one that was cancelled", async () => {
+    const user = userEvent.setup();
+    mockShare(() => Promise.reject(new DOMException("", "AbortError")));
+    render(<App />);
+    await user.click(await screen.findByRole("button", { name: "Export backup" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Export backup" })).toBeEnabled());
+    expect(await lastBackup()).toBeUndefined();
+    mockShare(() => Promise.resolve());
+    await user.click(screen.getByRole("button", { name: "Export backup" }));
+    await screen.findByText("Backup exported.");
+    expect(await lastBackup()).toBeDefined();
+  });
+
+  it("asks whether the file saved when sharing fails", async () => {
+    const user = userEvent.setup();
+    mockShare(() => Promise.reject(new DOMException("", "NotAllowedError")));
+    render(<App />);
+    await user.click(await screen.findByRole("button", { name: "Export backup" }));
+    await user.click(await screen.findByRole("button", { name: "It didn’t save" }));
+    expect(await lastBackup()).toBeUndefined();
+    await user.click(screen.getByRole("button", { name: "Export backup" }));
+    await user.click(await screen.findByRole("button", { name: "It’s saved" }));
+    await screen.findByText("Backup exported.");
+    expect(await lastBackup()).toBeDefined();
   });
 });
 

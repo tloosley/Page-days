@@ -40,6 +40,10 @@ export function Bar({ value, max, label }: { value: number; max: number; label: 
 
 export function BookProgress({ book, sessions }: { book: Book; sessions: readonly Session[] }) {
   const page = currentPage(book, sessions);
+  // Read before it was added here, so there is no progress to show.
+  if (book.status === "finished" && sessions.length === 0) {
+    return <p className="text-sm text-muted">{count(book.totalPages, "page")}</p>;
+  }
   return (
     <div>
       <Bar value={page} max={book.totalPages} label={`Progress in ${book.title}`} />

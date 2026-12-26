@@ -42,6 +42,11 @@ export function toLocalDate(instant: Date): LocalDate {
   return format(instant.getFullYear(), instant.getMonth() + 1, instant.getDate());
 }
 
+/** Before 4 am, reading often belongs to the evening before. */
+export function isSmallHours(instant: Date): boolean {
+  return instant.getHours() < 4;
+}
+
 export function isLocalDate(value: unknown): value is LocalDate {
   return (
     typeof value === "string" &&
@@ -90,6 +95,15 @@ export function shortMonthName(month: number): string {
 export function formatDate(date: LocalDate): string {
   const { year, month, day } = dateParts(date);
   return `${day} ${shortMonthName(month)} ${year}`;
+}
+
+/** "today", "yesterday", "Sunday" within the last week, or "25 Dec 2026" */
+export function formatRecentDate(date: LocalDate, today: LocalDate): string {
+  const ago = daysBetween(date, today);
+  if (ago === 0) return "today";
+  if (ago === 1) return "yesterday";
+  if (ago > 1 && ago < 7) return WEEKDAYS[weekdayIndex(date)] ?? "";
+  return formatDate(date);
 }
 
 /** "25 December 2026" */
