@@ -1,6 +1,6 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 import { db } from "./db/db";
 import { addDays, formatLongDate, toLocalDate } from "./domain/dates";
@@ -9,6 +9,14 @@ import { makeBook, makeSession } from "./test/factories";
 const today = toLocalDate(new Date());
 const square = (date: string) =>
   screen.getByRole("button", { name: new RegExp(`^${formatLongDate(date)}, `) });
+
+// Noon, because in the small hours the log sheet may start on yesterday.
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date(`${today}T12:00:00`) });
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 describe("the main flow", () => {
   it("adds a book, logs pages, and updates the day's total and grid level", async () => {
@@ -86,13 +94,13 @@ describe("when something is wrong", () => {
     await waitFor(async () => expect(await db.sessions.count()).toBe(1));
   });
 
-  it("only offers 'Pages read' for past dates", async () => {
+  it("adds pages read on a past date", async () => {
     await db.books.add(makeBook());
     const user = userEvent.setup();
     render(<App />);
     await user.click(await screen.findByRole("button", { name: "Previous day" }));
     await user.click(screen.getByRole("button", { name: "Add pages for this day" }));
-    expect(screen.getByRole("radio", { name: "I’m now on page" })).toBeDisabled();
+    await user.click(screen.getByRole("radio", { name: "Pages read" }));
     await user.type(screen.getByLabelText("Number of pages"), "12{Enter}");
     await waitFor(() => expect(square(addDays(today, -1))).toHaveAttribute("data-level", "2"));
   });

@@ -8,6 +8,7 @@ import {
   formatDate,
   formatRecentDate,
   isLocalDate,
+  isSmallHours,
   startOfWeek,
   toLocalDate,
   weekdayIndex,
@@ -21,7 +22,9 @@ import {
   checkPageRange,
   checkPages,
   currentPage,
+  pageOn,
   pagesFromNowOnPage,
+  planEntry,
 } from "./progress";
 import {
   computeStats,
@@ -181,6 +184,84 @@ describe("progress", () => {
     expect(checkEntryDate("1026-07-15", TODAY).ok).toBe(false);
   });
 
+  describe("reaching a page on a past date", () => {
+    const novel = makeBook({ startPage: 10, totalPages: 200 });
+    const first = makeSession("2026-07-01", 30); // to page 40
+    const next = makeSession("2026-07-10", 70); // to page 110
+    const last = makeSession("2026-07-14", 5); // to page 115
+    const all = [last, first, next];
+    const reach = (amount: number | null, date: string, sessions = all) =>
+      planEntry(novel, sessions, { mode: "page", amount, date }, TODAY);
+    const value = (...args: Parameters<typeof reach>) => {
+      const plan = reach(...args);
+      if (!plan.ok) throw new Error(plan.error);
+      return plan.value;
+    };
+    const error = (...args: Parameters<typeof reach>) => {
+      const plan = reach(...args);
+      return plan.ok ? undefined : plan.error;
+    };
+
+    it("counts entries on or before the day", () => {
+      expect(pageOn(novel, all, "2026-06-30")).toBe(10);
+      expect(pageOn(novel, all, "2026-07-01")).toBe(40);
+      expect(pageOn(novel, all, "2026-07-13")).toBe(110);
+    });
+
+    it("counts from the page reached that day when there is nothing later", () => {
+      expect(value(130, "2026-07-14")).toEqual({ pages: 15, from: 115 });
+      expect(error(201, "2026-07-14")).toBe("This book’s last page is 200.");
+      expect(error(null, "2026-07-14")).toBe("Enter a page number.");
+    });
+
+    it("moves the pages out of the next entry only", () => {
+      expect(value(70, "2026-07-05")).toEqual({ pages: 30, from: 40, moved: { session: next, left: 40 } });
+      expect(value(41, "2026-07-01").moved).toEqual({ session: next, left: 69 });
+      expect(value(20, "2026-06-01")).toEqual({ pages: 10, from: 10, moved: { session: first, left: 20 } });
+    });
+
+    it("leaves the next entry at least 1 page", () => {
+      expect(value(109, "2026-07-05").moved?.left).toBe(1);
+      const refusal =
+        "The highest page you can enter is 109. Your next entry reached page 110 on 10 Jul 2026 and has to keep at least 1 page.";
+      expect(error(110, "2026-07-05")).toBe(refusal);
+      expect(error(500, "2026-07-05")).toBe(refusal);
+      expect(error(41, "2026-07-05", [first, { ...next, pages: 1 }])).toBe(
+        "Your next entry reached page 41 on 10 Jul 2026 and is only 1 page, so there are no pages to move from it.",
+      );
+    });
+
+    it("takes from the first of two entries on the next day", () => {
+      const morning = { ...next, id: "morning", pages: 8, createdAt: "2026-01-01T08:00:00.000Z" };
+      expect(value(45, "2026-07-05", [next, morning, first]).moved).toEqual({ session: morning, left: 3 });
+      expect(error(48, "2026-07-05", [next, morning, first])).toContain("is 47.");
+    });
+
+    it("names the page already reached by that day", () => {
+      expect(error(40, "2026-07-01")).toBe("Enter a page after 40, the page you had reached by 1 Jul 2026.");
+      expect(error(12, "2026-07-12")).toContain("after 110,");
+    });
+
+    it("moves pages in a book that is already at its last page", () => {
+      const short = { ...novel, totalPages: 115 };
+      const plan = planEntry(short, all, { mode: "page", amount: 50, date: "2026-07-05" }, TODAY);
+      expect(plan).toMatchObject({ ok: true, value: { pages: 10, moved: { left: 60 } } });
+    });
+
+    it("leaves today and 'pages read' as they were", () => {
+      const plan = (mode: "page" | "pages", amount: number, date: string) =>
+        planEntry(novel, all, { mode, amount, date }, TODAY);
+      expect(plan("page", 120, TODAY)).toEqual({ ok: true, value: { pages: 5, from: 115 } });
+      expect(plan("page", 115, TODAY)).toEqual({
+        ok: false,
+        error: "Enter a page after 115, the page you are on now.",
+      });
+      expect(plan("pages", 85, "2026-07-05")).toEqual({ ok: true, value: { pages: 85, from: 115 } });
+      expect(plan("pages", 86, "2026-07-05").ok).toBe(false);
+      expect(plan("page", 60, "").ok).toBe(false);
+    });
+  });
+
   it("starts or resumes a book when pages are logged", () => {
     expect(afterLogging(makeBook({ status: "want" }), TODAY)).toMatchObject({
       status: "reading",
@@ -289,6 +370,11 @@ describe("dates", () => {
     const last = addDays(start, 4);
     expect([3, 2, 1, 0].map((days) => addDays(last, -days))).toEqual(expected);
     expect(daysBetween(start, last)).toBe(4);
+  });
+
+  it("counts midnight to 3:59 as the small hours", () => {
+    const at = (hour: number, minute: number) => isSmallHours(new Date(2026, 6, 15, hour, minute));
+    expect([at(23, 59), at(0, 0), at(3, 59), at(4, 0)]).toEqual([false, true, true, false]);
   });
 
   it("handles month, year and leap day boundaries", () => {

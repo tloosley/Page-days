@@ -11,9 +11,10 @@ import {
   currentPage,
   earliestDate,
   latestSession,
-  pagesFromNowOnPage,
+  planEntry,
   sumPages,
   type Checked,
+  type EntryMode,
 } from "../domain/progress";
 import {
   DEFAULT_SETTINGS,
@@ -266,7 +267,7 @@ export function deleteBook(id: string): Promise<Saved<Book>> {
 
 export interface NewEntry {
   bookId: string;
-  mode: "page" | "pages";
+  mode: EntryMode;
   /** The page reached or the number of pages read, depending on `mode`. */
   amount: number | null;
   date: LocalDate;
@@ -278,6 +279,8 @@ export interface EntryResult {
   session: Session;
   /** This change took an unfinished book to its last page. */
   reachedEnd: boolean;
+  /** The later entry, as it was, that a new entry's pages were moved from. */
+  movedFrom?: Session;
 }
 
 export function addEntry(entry: NewEntry): Promise<Saved<EntryResult>> {
@@ -286,15 +289,9 @@ export function addEntry(entry: NewEntry): Promise<Saved<EntryResult>> {
     if (!isLoggable(book)) {
       throw new UserError("Set this book to “Reading” before logging pages.");
     }
-    const date = unwrap(checkEntryDate(entry.date, today()));
-    if (entry.mode === "page" && date !== today()) {
-      throw new UserError("For a past date, enter the number of pages read.");
-    }
-    const current = currentPage(book, await sessionsOf(book.id));
-    const pages = unwrap(
-      entry.mode === "page"
-        ? pagesFromNowOnPage(book, current, entry.amount)
-        : checkPages(book, current, entry.amount),
+    const { date } = entry;
+    const { pages, from, moved } = unwrap(
+      planEntry(book, await sessionsOf(book.id), entry, today()),
     );
     const createdAt = now();
     const session: Session = {
@@ -307,9 +304,23 @@ export function addEntry(entry: NewEntry): Promise<Saved<EntryResult>> {
       updatedAt: createdAt,
     };
     const updated = afterLogging(book, date);
+    const changes: Change[] = [{ table: "sessions", after: session }, ...bookChange(book, updated)];
+    if (moved) {
+      changes.push({
+        table: "sessions",
+        before: moved.session,
+        after: { ...moved.session, pages: moved.left, updatedAt: createdAt },
+      });
+    }
     return {
-      value: { book: updated, session, reachedEnd: current + pages === book.totalPages },
-      changes: [{ table: "sessions", after: session }, ...bookChange(book, updated)],
+      value: {
+        book: updated,
+        session,
+        // Moving pages leaves the book's total as it was, so it can't reach the end.
+        reachedEnd: !moved && from + pages === book.totalPages,
+        movedFrom: moved?.session,
+      },
+      changes,
     };
   });
 }
