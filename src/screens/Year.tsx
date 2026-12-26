@@ -113,16 +113,19 @@ function YearDetails({ year, range }: { year: number; range: YearRange }) {
               )}
             </div>
 
-            <YearGrid
-              year={year}
-              month={month}
-              today={today}
-              summary={wholeYear}
-              pagesByDate={pagesByDate}
-              goals={goals}
-            />
+            {/* Books can be added as already finished, so a year may have books but no pages. */}
+            {wholeYear.pages > 0 && (
+              <YearGrid
+                year={year}
+                month={month}
+                today={today}
+                summary={wholeYear}
+                pagesByDate={pagesByDate}
+                goals={goals}
+              />
+            )}
 
-            {!month && (
+            {wholeYear.pages > 0 && !month && (
               <BarChart
                 title={`Pages by month, ${year}`}
                 bars={pagesByMonth(sessions, year, today).map((value, index) => ({

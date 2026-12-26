@@ -126,4 +126,12 @@ describe("your year", () => {
     await heading("Stats");
     await waitFor(() => expect(window.location.hash).toBe("#/stats"));
   });
+
+  it("leaves out the grid and chart for a year with books but no logged pages", async () => {
+    await db.books.add(makeBook({ title: "Persuasion", status: "finished", finishedOn: "2019-05-01" }));
+    window.location.hash = "#/year/2019";
+    render(<App />);
+    expect(await screen.findByRole("link", { name: "Persuasion" })).toBeInTheDocument();
+    expect(screen.queryByText(/^Pages by/)).toBeNull();
+  });
 });
