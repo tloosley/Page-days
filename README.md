@@ -111,6 +111,7 @@ Where the specification left a gap, the app does the following.
 
 **Screens**
 
+- Library stands the books you are reading, and those you have finished, on shelves. Longer books have thicker spines. Books in other statuses, and all search results, are lists, because a spine has no room for dates and ratings.
 - Today shows up to 3 books you are reading, the most recently read first, and links to the rest.
 - Beside the streak, Today shows how many of the last 28 days you read on, or since your first entry if that is sooner. It appears after 3 days, and today counts only once it has pages.
 - Both bar charts on Stats cover the current calendar year.

@@ -7,6 +7,7 @@ import { count, formatNumber } from "../domain/text";
 import type { Book } from "../domain/types";
 import { useAppData } from "../ui/AppData";
 import { Cover } from "../ui/bookParts";
+import { Bookshelf } from "../ui/Bookshelf";
 import { Field, TextInput } from "../ui/fields";
 import { PlusIcon } from "../ui/icons";
 import { Page } from "../ui/Page";
@@ -55,11 +56,16 @@ export function LibraryScreen() {
                   {STATUS_LABELS[group.status]}{" "}
                   <span className="font-normal text-muted">{group.books.length}</span>
                 </h2>
-                <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface">
-                  {group.books.map((book) => (
-                    <BookRow key={book.id} book={book} />
-                  ))}
-                </ul>
+                {/* Search results keep their details, which a spine has no room for. */}
+                {!query.trim() && (group.status === "reading" || group.status === "finished") ? (
+                  <Bookshelf books={group.books} labelledBy={`status-${group.status}`} />
+                ) : (
+                  <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface">
+                    {group.books.map((book) => (
+                      <BookRow key={book.id} book={book} />
+                    ))}
+                  </ul>
+                )}
               </section>
             ))}
           </>
