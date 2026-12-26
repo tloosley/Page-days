@@ -2,6 +2,7 @@ import { compact, createBackup, type BackupFile } from "../domain/backup";
 import { addDays, formatDate, isLocalDate, toLocalDate } from "../domain/dates";
 import { planGoalChange } from "../domain/goals";
 import { isLoggable } from "../domain/books";
+import { checkPassagePage } from "../domain/passages";
 import {
   afterEntryChanged,
   afterLogging,
@@ -21,6 +22,8 @@ import {
   type Book,
   type BookStatus,
   type LocalDate,
+  type Passage,
+  type PassageKind,
   type Rating,
   type Session,
   type Settings,
@@ -32,7 +35,8 @@ import { requestPersistentStorage } from "./persistence";
 /** One record before and after a write. A missing side means it did not exist. */
 type Change =
   | { table: "books"; before?: Book; after?: Book }
-  | { table: "sessions"; before?: Session; after?: Session };
+  | { table: "sessions"; before?: Session; after?: Session }
+  | { table: "passages"; before?: Passage; after?: Passage };
 
 export interface Saved<T> {
   value: T;
@@ -57,11 +61,11 @@ function trimmed(text: string | undefined): string | undefined {
   return text?.trim() || undefined;
 }
 
-/** Runs a write to books and entries in one transaction and returns a way to undo it. */
+/** Runs a write to books, entries and passages in one transaction and returns a way to undo it. */
 async function save<T>(
   plan: () => Promise<{ value: T; changes: Change[] }>,
 ): Promise<Saved<T>> {
-  const { value, changes } = await db.transaction("rw", db.books, db.sessions, async () => {
+  const { value, changes } = await db.transaction("rw", db.books, db.sessions, db.passages, async () => {
     const planned = await plan();
     await apply(planned.changes);
     return planned;
@@ -70,7 +74,7 @@ async function save<T>(
   return {
     value,
     undo: () =>
-      db.transaction("rw", db.books, db.sessions, async () => {
+      db.transaction("rw", db.books, db.sessions, db.passages, async () => {
         for (const change of changes) {
           const key = (change.after ?? change.before)?.id ?? "";
           const current = await db[change.table].get(key);
@@ -94,17 +98,25 @@ async function apply(changes: readonly Change[]): Promise<void> {
       if (change.after) await db.books.put(compact(change.after));
       else if (change.before) await db.books.delete(change.before.id);
     } else {
-      if (change.after) await db.sessions.put(compact(change.after));
-      else if (change.before) await db.sessions.delete(change.before.id);
+      if (change.table === "sessions") {
+        if (change.after) await db.sessions.put(compact(change.after));
+        else if (change.before) await db.sessions.delete(change.before.id);
+      } else {
+        if (change.after) await db.passages.put(compact(change.after));
+        else if (change.before) await db.passages.delete(change.before.id);
+      }
       bookIds.add((change.after ?? change.before)?.bookId ?? "");
     }
   }
-  // Whatever the change, entries must belong to a book and fit inside it.
+  // Whatever the change, entries must belong to a book and fit inside it. Passages need only
+  // belong to one: their page may be past the end of a book whose page count has been reduced.
   for (const bookId of bookIds) {
     const book = await db.books.get(bookId);
     const sessions = await sessionsOf(bookId);
-    if (sessions.length === 0) continue;
-    if (!book) throw new UserError("That book has been deleted.");
+    if (!book) {
+      if (sessions.length === 0 && (await passagesOf(bookId)).length === 0) continue;
+      throw new UserError("That book has been deleted.");
+    }
     if (currentPage(book, sessions) > book.totalPages) {
       throw new UserError("That would take the book past its last page.");
     }
@@ -113,6 +125,10 @@ async function apply(changes: readonly Change[]): Promise<void> {
 
 function sessionsOf(bookId: string): Promise<Session[]> {
   return db.sessions.where("bookId").equals(bookId).toArray();
+}
+
+function passagesOf(bookId: string): Promise<Passage[]> {
+  return db.passages.where("bookId").equals(bookId).toArray();
 }
 
 async function getBook(id: string): Promise<Book> {
@@ -253,11 +269,13 @@ export function deleteBook(id: string): Promise<Saved<Book>> {
   return save(async () => {
     const book = await getBook(id);
     const sessions = await sessionsOf(id);
+    const passages = await passagesOf(id);
     return {
       value: book,
       changes: [
         { table: "books", before: book },
         ...sessions.map((session): Change => ({ table: "sessions", before: session })),
+        ...passages.map((passage): Change => ({ table: "passages", before: passage })),
       ],
     };
   });
@@ -387,6 +405,60 @@ export function deleteEntry(id: string): Promise<Saved<{ session: Session; book:
   });
 }
 
+// Quotes and thoughts
+
+export interface PassageDetails {
+  kind: PassageKind;
+  text: string;
+  /** Null when what was typed is not a whole number. */
+  page?: number | null;
+}
+
+function checkPassage({ kind, text, page }: PassageDetails, book: Book, saved?: Passage) {
+  const kept = text.trim();
+  if (!kept) throw new UserError(`Enter the ${kind}.`);
+  return { kind, text: kept, page: unwrap(checkPassagePage(book, page, saved?.page)) };
+}
+
+export function addPassage(
+  details: PassageDetails & { bookId: string },
+): Promise<Saved<Passage>> {
+  return save(async () => {
+    const book = await getBook(details.bookId);
+    const createdAt = now();
+    const passage: Passage = {
+      id: newId(),
+      bookId: book.id,
+      ...checkPassage(details, book),
+      createdAt,
+      updatedAt: createdAt,
+    };
+    return { value: passage, changes: [{ table: "passages", after: passage }] };
+  });
+}
+
+async function getPassage(id: string): Promise<Passage> {
+  const passage = await db.passages.get(id);
+  if (!passage) throw new UserError("That has already been deleted.");
+  return passage;
+}
+
+export function updatePassage(id: string, details: PassageDetails): Promise<Saved<Passage>> {
+  return save(async () => {
+    const before = await getPassage(id);
+    const checked = checkPassage(details, await getBook(before.bookId), before);
+    const after: Passage = { ...before, ...checked, updatedAt: now() };
+    return { value: after, changes: [{ table: "passages", before, after }] };
+  });
+}
+
+export function deletePassage(id: string): Promise<Saved<Passage>> {
+  return save(async () => {
+    const before = await getPassage(id);
+    return { value: before, changes: [{ table: "passages", before }] };
+  });
+}
+
 // Goals, settings and backup
 
 export async function setDailyGoal(pagesPerDay: number): Promise<void> {
@@ -410,10 +482,17 @@ export async function exportBackup(): Promise<BackupFile> {
 
 /** Replaces everything in one transaction, so a failure part-way changes nothing. */
 export async function importBackup({ data }: BackupFile): Promise<void> {
-  await db.transaction("rw", db.books, db.sessions, db.goals, db.settings, async () => {
-    await Promise.all([db.books.clear(), db.sessions.clear(), db.goals.clear(), db.settings.clear()]);
+  await db.transaction("rw", db.books, db.sessions, db.passages, db.goals, db.settings, async () => {
+    await Promise.all([
+      db.books.clear(),
+      db.sessions.clear(),
+      db.passages.clear(),
+      db.goals.clear(),
+      db.settings.clear(),
+    ]);
     await db.books.bulkAdd(data.books);
     await db.sessions.bulkAdd(data.sessions);
+    await db.passages.bulkAdd(data.passages);
     await db.goals.bulkAdd(data.goals);
     await db.settings.add(data.settings);
   });
@@ -421,8 +500,14 @@ export async function importBackup({ data }: BackupFile): Promise<void> {
 }
 
 export async function deleteAllData(): Promise<void> {
-  await db.transaction("rw", db.books, db.sessions, db.goals, db.settings, async () => {
-    await Promise.all([db.books.clear(), db.sessions.clear(), db.goals.clear(), db.settings.clear()]);
+  await db.transaction("rw", db.books, db.sessions, db.passages, db.goals, db.settings, async () => {
+    await Promise.all([
+      db.books.clear(),
+      db.sessions.clear(),
+      db.passages.clear(),
+      db.goals.clear(),
+      db.settings.clear(),
+    ]);
     await db.addDefaults();
   });
 }

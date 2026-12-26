@@ -1,6 +1,7 @@
 import { HashRouter, Navigate, Route, Routes } from "react-router";
 import { BookScreen } from "./screens/Book";
 import { LibraryScreen } from "./screens/Library";
+import { PassagesScreen } from "./screens/Passages";
 import { SettingsScreen } from "./screens/Settings";
 import { StatsScreen } from "./screens/Stats";
 import { TodayScreen } from "./screens/Today";
@@ -23,6 +24,7 @@ export function App() {
                   <Route index element={<TodayScreen />} />
                   <Route path="library" element={<LibraryScreen />} />
                   <Route path="books/:id" element={<BookScreen />} />
+                  <Route path="passages" element={<PassagesScreen />} />
                   <Route path="stats" element={<StatsScreen />} />
                   <Route path="year/:year" element={<YearScreen />} />
                   <Route path="settings" element={<SettingsScreen />} />

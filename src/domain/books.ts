@@ -63,13 +63,24 @@ export function sortByRecentlyRead(
 }
 
 function searchable(text: string): string {
-  return text.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
+  return (
+    text
+      .normalize("NFD")
+      .replace(/\p{Diacritic}/gu, "")
+      // Copied text often has curly apostrophes where the reader types straight ones.
+      .replace(/[‘’]/g, "'")
+      .toLowerCase()
+  );
 }
 
-/** True when every word of the query appears in the title or author. */
+/** True when every word of the query appears in the text, whatever its accents and case. */
+export function matchesText(text: string, query: string): boolean {
+  const target = searchable(text);
+  return searchable(query).split(/\s+/).every((word) => target.includes(word));
+}
+
 export function matchesSearch(book: Book, query: string): boolean {
-  const text = searchable(`${book.title} ${book.author ?? ""}`);
-  return searchable(query).split(/\s+/).every((word) => text.includes(word));
+  return matchesText(`${book.title} ${book.author ?? ""}`, query);
 }
 
 export function groupByStatus(

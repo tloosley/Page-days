@@ -10,6 +10,7 @@ import { UserError } from "../db/errors";
 import { parseBackup, summarise, type BackupFile, type BackupSummary } from "../domain/backup";
 import { formatDate, toLocalDate } from "../domain/dates";
 import { goalOn } from "../domain/goals";
+import { countPassages } from "../domain/passages";
 import { count, parseWholeNumber } from "../domain/text";
 import type { Theme } from "../domain/types";
 import { useAppData } from "../ui/AppData";
@@ -27,6 +28,7 @@ export function SettingsScreen() {
       <div className="space-y-6">
         <Goals />
         <Appearance />
+        <QuotesAndThoughts />
         <Backup />
         <DeleteEverything />
       </div>
@@ -139,6 +141,43 @@ function Appearance() {
           { value: "dark", label: "Dark" },
         ]}
       />
+      <FormError message={error} />
+    </Section>
+  );
+}
+
+function QuotesAndThoughts() {
+  const { settings, passages } = useAppData();
+  const { error, run } = useSave();
+  const shown = settings.showPassages ?? false;
+  return (
+    <Section title="Quotes and thoughts">
+      <div>
+        <label className="flex min-h-11 items-center gap-3 font-medium">
+          <input
+            type="checkbox"
+            className="size-5 shrink-0 accent-accent"
+            aria-describedby="passages-hint"
+            checked={shown}
+            onChange={(event) => {
+              const showPassages = event.target.checked;
+              void run(() => updateSettings({ showPassages }));
+            }}
+          />
+          Keep quotes and thoughts
+        </label>
+        <p id="passages-hint" className="text-sm text-muted">
+          Adds a place on each book’s page for quotes from it and thoughts about it, and a way to
+          search them from your library.
+        </p>
+      </div>
+      {passages.length > 0 && (
+        <p>
+          {shown
+            ? `Turning this off hides your ${countPassages(passages.length)}, but doesn’t delete anything.`
+            : `You have ${countPassages(passages.length)} saved. Hidden items are not deleted, and are still included in backups.`}
+        </p>
+      )}
       <FormError message={error} />
     </Section>
   );
@@ -284,6 +323,10 @@ function ImportSheet({ backup, onClose }: { backup: BackupFile; onClose: () => v
   const current = useAppData();
   const toast = useToast();
   const { saving, error, run } = useSave();
+  const incoming = summarise(backup.data);
+  const present = summarise(current);
+  // Worth showing as 0 on one side when the other has some.
+  const withPassages = incoming.passages + present.passages > 0;
 
   async function confirm() {
     const done = await run(async () => {
@@ -303,11 +346,13 @@ function ImportSheet({ backup, onClose }: { backup: BackupFile; onClose: () => v
             <dt className="font-medium">
               In the backup from {formatDate(toLocalDate(new Date(backup.exportedAt)))}
             </dt>
-            <dd>{describe(summarise(backup.data))}</dd>
+            <dd>{describe(incoming)}</dd>
+            {withPassages && <dd>{countPassages(incoming.passages)}</dd>}
           </div>
           <div>
             <dt className="font-medium">On this device now</dt>
-            <dd>{describe(summarise(current))}</dd>
+            <dd>{describe(present)}</dd>
+            {withPassages && <dd>{countPassages(present.passages)}</dd>}
           </div>
         </dl>
         <p>
@@ -336,10 +381,14 @@ function ImportSheet({ backup, onClose }: { backup: BackupFile; onClose: () => v
 const CONFIRMATION = "DELETE";
 
 function DeleteEverything() {
+  const { passages } = useAppData();
   const [open, setOpen] = useState(false);
   return (
     <Section title="Delete all data">
-      <p>This removes every book, reading session, goal and setting from this device.</p>
+      <p>
+        This removes every book, reading session,{passages.length > 0 && " quote, thought,"} goal and
+        setting from this device.
+      </p>
       <button type="button" className="btn btn-danger w-full" onClick={() => setOpen(true)}>
         Delete all data
       </button>
