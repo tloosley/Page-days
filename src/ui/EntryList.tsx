@@ -38,7 +38,7 @@ export function EntryList({ sessions, titleBy }: { sessions: readonly Session[];
             <div className="min-w-0 flex-1 py-2">
               <p className="font-medium">
                 {titleBy === "book" ? (
-                  <Link to={`/books/${session.bookId}`} className="-my-2.5 inline-flex min-h-11 min-w-11 items-center underline-offset-4 hover:underline">
+                  <Link to={`/books/${session.bookId}`} className="-my-2.5 inline-block min-w-11 py-2.5 underline-offset-4 hover:underline">
                     {title}
                   </Link>
                 ) : (

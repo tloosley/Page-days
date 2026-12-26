@@ -44,7 +44,7 @@ function BookCard({ book, withLog }: { book: Book; withLog: boolean }) {
         <div>
           <Link
             to={`/books/${book.id}`}
-            className="-my-2.5 inline-flex min-h-11 min-w-11 items-center font-semibold underline-offset-4 hover:underline"
+            className="-my-2.5 inline-block min-w-11 py-2.5 font-semibold underline-offset-4 hover:underline"
           >
             {book.title}
           </Link>
