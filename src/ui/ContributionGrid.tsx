@@ -1,17 +1,17 @@
 import { memo, useLayoutEffect, useMemo, useRef, type KeyboardEvent, type MouseEvent } from "react";
 import { formatLongDate } from "../domain/dates";
 import { goalOn, levelFor, type Level } from "../domain/goals";
-import { buildGrid } from "../domain/grid";
+import { buildGrid, type MonthLabel } from "../domain/grid";
 import { count } from "../domain/text";
 import type { Goal, LocalDate } from "../domain/types";
 
-const SQUARE = 16;
-const GAP = 3;
-const WEEK = SQUARE + GAP;
+export const SQUARE = 16;
+export const GAP = 3;
+export const WEEK = SQUARE + GAP;
 /** Room inside the scroller for outlines, which would otherwise be clipped. */
-const EDGE = 5;
+export const EDGE = 5;
 
-const LEVEL_CLASSES: Record<Level, string> = {
+export const LEVEL_CLASSES: Record<Level, string> = {
   0: "bg-level-0",
   1: "bg-level-1",
   2: "bg-level-2",
@@ -121,26 +121,10 @@ export function ContributionGrid({
   return (
     <div>
       <div className="flex">
-        <div aria-hidden="true" className="w-7 shrink-0 text-[11px] leading-4 text-muted" style={{ paddingTop: 18 + EDGE }}>
-          {ROW_LABELS.map((label, index) => (
-            <div key={index} style={{ height: SQUARE, marginBottom: GAP }}>
-              {label}
-            </div>
-          ))}
-        </div>
+        <WeekdayLabels />
         <div ref={scroller} className="relative min-w-0 flex-1 overflow-x-auto overscroll-x-contain">
           <div className="relative w-max" style={{ padding: EDGE, paddingTop: 0 }}>
-            <div aria-hidden="true" className="h-[18px] text-[11px] leading-4 text-muted">
-              {labels.map(({ week, text }) => (
-                <span
-                  key={week}
-                  className="absolute top-0 whitespace-nowrap"
-                  style={{ left: EDGE + week * WEEK }}
-                >
-                  {text}
-                </span>
-              ))}
-            </div>
+            <MonthLabels labels={labels} />
             <div
               role="group"
               aria-label="Pages read each day. Use the arrow keys to move between days."
@@ -166,17 +150,51 @@ export function ContributionGrid({
           </div>
         </div>
       </div>
-      <div
-        role="img"
-        aria-label="Shading runs from no pages, through part of the daily goal, to twice the goal or more."
-        className="mt-1 flex items-center justify-end gap-[3px] text-xs text-muted"
-      >
-        <span className="mr-1">Less</span>
-        {Object.values(LEVEL_CLASSES).map((level) => (
-          <span key={level} className={`size-3 rounded-[3px] ${level}`} />
-        ))}
-        <span className="ml-1">More</span>
-      </div>
+      <GridLegend />
+    </div>
+  );
+}
+
+export function WeekdayLabels() {
+  return (
+    <div aria-hidden="true" className="w-7 shrink-0 text-[11px] leading-4 text-muted" style={{ paddingTop: 18 + EDGE }}>
+      {ROW_LABELS.map((label, index) => (
+        <div key={index} style={{ height: SQUARE, marginBottom: GAP }}>
+          {label}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export function MonthLabels({ labels, strongWeek }: { labels: readonly MonthLabel[]; strongWeek?: number }) {
+  return (
+    <div aria-hidden="true" className="h-[18px] text-[11px] leading-4 text-muted">
+      {labels.map(({ week, text }) => (
+        <span
+          key={week}
+          className={`absolute top-0 whitespace-nowrap ${week === strongWeek ? "font-semibold text-ink" : ""}`}
+          style={{ left: EDGE + week * WEEK }}
+        >
+          {text}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+export function GridLegend() {
+  return (
+    <div
+      role="img"
+      aria-label="Shading runs from no pages, through part of the daily goal, to twice the goal or more."
+      className="mt-1 flex items-center justify-end gap-[3px] text-xs text-muted"
+    >
+      <span className="mr-1">Less</span>
+      {Object.values(LEVEL_CLASSES).map((level) => (
+        <span key={level} className={`size-3 rounded-[3px] ${level}`} />
+      ))}
+      <span className="ml-1">More</span>
     </div>
   );
 }
