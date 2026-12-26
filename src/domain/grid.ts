@@ -15,11 +15,14 @@ export interface GridRange {
   labels: MonthLabel[];
 }
 
-/** The days to draw: 53 weeks, or back to the week of the earliest entry if that is longer. */
-export function buildGrid(today: LocalDate, earliestEntry: LocalDate | undefined): GridRange {
+/** The first day drawn: 53 weeks back, or the week of the earliest entry if that is further. */
+export function gridStart(today: LocalDate, earliestEntry: LocalDate | undefined): LocalDate {
   const defaultStart = addDays(startOfWeek(today), -7 * (MIN_WEEKS - 1));
-  const start =
-    earliestEntry && earliestEntry < defaultStart ? startOfWeek(earliestEntry) : defaultStart;
+  return earliestEntry && earliestEntry < defaultStart ? startOfWeek(earliestEntry) : defaultStart;
+}
+
+export function buildGrid(today: LocalDate, earliestEntry: LocalDate | undefined): GridRange {
+  const start = gridStart(today, earliestEntry);
   const days = Array.from({ length: daysBetween(start, today) + 1 }, (_, index) => addDays(start, index));
 
   const labels: MonthLabel[] = [];

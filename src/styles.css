@@ -143,3 +143,7 @@
     opacity: 0;
   }
 }
+
+:root {
+  --tab-bar: calc(3.5rem + env(safe-area-inset-bottom));
+}

@@ -1,0 +1,36 @@
+import { useMemo, useState, type ReactNode } from "react";
+import { BookSheet } from "./BookForm";
+import { DeleteBookSheet } from "./DeleteBookSheet";
+import { EntrySheet } from "./EntrySheet";
+import { FinishSheet } from "./FinishSheet";
+import { LogSheet } from "./LogSheet";
+import { SheetsContext, type SheetRequest } from "./sheetContext";
+
+/** Shows one sheet at a time, over whichever screen asked for it. */
+export function SheetsProvider({ children }: { children: ReactNode }) {
+  const [sheet, setSheet] = useState<SheetRequest | null>(null);
+  const sheets = useMemo(() => ({ open: setSheet, close: () => setSheet(null) }), []);
+  return (
+    <SheetsContext value={sheets}>
+      {children}
+      {sheet && <CurrentSheet sheet={sheet} />}
+    </SheetsContext>
+  );
+}
+
+function CurrentSheet({ sheet }: { sheet: SheetRequest }) {
+  switch (sheet.kind) {
+    case "log":
+      return <LogSheet bookId={sheet.bookId} date={sheet.date} />;
+    case "entry":
+      return <EntrySheet session={sheet.session} />;
+    case "finish":
+      return <FinishSheet book={sheet.book} notice={sheet.notice} />;
+    case "add-book":
+      return <BookSheet />;
+    case "edit-book":
+      return <BookSheet book={sheet.book} />;
+    case "delete-book":
+      return <DeleteBookSheet book={sheet.book} />;
+  }
+}
