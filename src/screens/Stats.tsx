@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { Link } from "react-router";
 import { dateParts, monthName, WEEKDAYS } from "../domain/dates";
+import { bookGoalFor } from "../domain/goals";
 import { computeStats } from "../domain/reading";
 import { count, formatNumber } from "../domain/text";
 import { useAppData } from "../ui/AppData";
@@ -13,7 +14,7 @@ export function StatsScreen() {
   const { books, sessions, settings, today } = useAppData();
   const stats = computeStats(books, sessions, today);
   const { year } = dateParts(today);
-  const goal = settings.yearlyBookGoal;
+  const goal = bookGoalFor(settings.bookGoals, dateParts(today).year);
 
   return (
     <Page title="Stats">

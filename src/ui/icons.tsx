@@ -48,16 +48,22 @@ export const ForwardIcon = icon(<path d="m9 5 7 7-7 7" />);
 export const EditIcon = icon(<path d="m4 20 1-4.5L16.5 4a2.1 2.1 0 0 1 3 3L8 18.8zM14.5 6l3.5 3.5" />);
 export const DeleteIcon = icon(<path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 12.5h9l1-12.5M10 11v5M14 11v5" />);
 
-export function StarIcon({ filled }: { filled: boolean }) {
+export const TickIcon = icon(<path d="m5 12.5 4.5 4.5L19 7.5" pathLength="1" />);
+
+/** `fill` is how much of the star is filled: none, half or all. */
+export function StarIcon({ fill }: { fill: 0 | 0.5 | 1 }) {
   return (
     <svg className="size-7" viewBox="0 0 24 24" aria-hidden="true">
       <path
         d="m12 3.8 2.5 5.2 5.7.8-4.1 4 1 5.7-5.1-2.7-5.1 2.7 1-5.7-4.1-4 5.7-.8z"
-        fill={filled ? "currentColor" : "none"}
+        fill={fill === 1 ? "currentColor" : "none"}
         stroke="currentColor"
         strokeWidth="1.5"
         strokeLinejoin="round"
       />
+      {fill === 0.5 && (
+        <path d="M12 3.8v13l-5.1 2.7 1-5.7-4.1-4 5.7-.8z" fill="currentColor" />
+      )}
     </svg>
   );
 }

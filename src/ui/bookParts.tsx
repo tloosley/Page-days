@@ -21,6 +21,16 @@ export function Cover({ book, large = false }: { book: Pick<Book, "title" | "col
   );
 }
 
+/** A finished book as it looks on a shelf. */
+export function Spine({ book, className = "" }: { book: Pick<Book, "colour">; className?: string }) {
+  return (
+    <span
+      className={`h-14 w-4 shrink-0 rounded-sm border-l-4 border-black/25 ${className}`}
+      style={{ backgroundColor: colourHex(book.colour) }}
+    />
+  );
+}
+
 export function Bar({ value, max, label }: { value: number; max: number; label: string }) {
   const percent = Math.min(100, (value / max) * 100);
   return (

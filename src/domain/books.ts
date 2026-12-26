@@ -1,5 +1,5 @@
-import { BOOK_STATUSES, type Book, type BookStatus, type Session } from "./types";
-import { compareSessions, latestSession } from "./progress";
+import { BOOK_STATUSES, type Book, type BookStatus, type Rating, type Session } from "./types";
+import { compareSessions, currentPage, latestSession } from "./progress";
 
 export const STATUS_LABELS: Record<BookStatus, string> = {
   reading: "Reading",
@@ -32,6 +32,11 @@ export function colourHex(key: string): string {
   return BOOK_COLOURS[isBookColour(key) ? key : "moss"].hex;
 }
 
+/** "4½ out of 5" */
+export function describeRating(rating: Rating): string {
+  return `${Math.floor(rating)}${rating % 1 ? "½" : ""} out of 5`;
+}
+
 /** Books that pages can be logged against. */
 export function isLoggable(book: Book): boolean {
   return book.status === "reading" || book.status === "want" || book.status === "paused";
@@ -62,13 +67,24 @@ export function sortByRecentlyRead(
     .map(({ book }) => book);
 }
 
+/** The book to offer first when logging: being read, not yet at its last page, and most recently read. */
+export function bookToLog(
+  books: readonly Book[],
+  sessions: ReadonlyMap<string, readonly Session[]>,
+): Book | undefined {
+  const choices = sortByRecentlyRead(books.filter(isLoggable), sessions);
+  const unread = choices.filter((book) => currentPage(book, sessions.get(book.id) ?? []) < book.totalPages);
+  return unread.find((book) => book.status === "reading") ?? unread[0] ?? choices[0];
+}
+
 function searchable(text: string): string {
   return (
     text
       .normalize("NFD")
       .replace(/\p{Diacritic}/gu, "")
-      // Copied text often has curly apostrophes where the reader types straight ones.
+      // Copied text often has curly quotation marks where the reader types straight ones.
       .replace(/[‘’]/g, "'")
+      .replace(/[“”]/g, '"')
       .toLowerCase()
   );
 }

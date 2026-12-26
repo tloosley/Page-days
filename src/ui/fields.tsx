@@ -1,4 +1,5 @@
 import { useId, type ComponentProps, type ReactNode } from "react";
+import { describeRating } from "../domain/books";
 import type { Rating } from "../domain/types";
 import { StarIcon } from "./icons";
 
@@ -103,7 +104,7 @@ export function Segmented<T extends string>({
   );
 }
 
-const RATINGS: readonly Rating[] = [1, 2, 3, 4, 5];
+const STARS = [1, 2, 3, 4, 5] as const;
 
 export function RatingInput({
   value,
@@ -112,24 +113,45 @@ export function RatingInput({
   value: Rating | undefined;
   onChange: (value: Rating | undefined) => void;
 }) {
+  const whole = Math.floor(value ?? 0);
+  const hasHalf = value !== undefined && value > whole;
+
+  function toggleHalf() {
+    if (value) onChange((hasHalf ? whole : whole + 0.5) as Rating);
+  }
+
   return (
     <div role="group" aria-label="Rating">
-      <div className="-ml-2 flex">
-        {RATINGS.map((rating) => (
+      <div className="-ml-2 flex items-center">
+        {STARS.map((star) => (
           <button
-            key={rating}
+            key={star}
             type="button"
             className="inline-flex size-11 items-center justify-center rounded-lg text-accent"
-            aria-label={`${rating} out of 5`}
-            aria-pressed={rating === value}
-            onClick={() => onChange(rating === value ? undefined : rating)}
+            aria-label={describeRating(star)}
+            aria-pressed={star === value}
+            onClick={() => onChange(star === value ? undefined : star)}
           >
-            <StarIcon filled={rating <= (value ?? 0)} />
+            <StarIcon fill={star <= whole ? 1 : hasHalf && star === whole + 1 ? 0.5 : 0} />
           </button>
         ))}
+        <button
+          type="button"
+          className="ml-1 inline-flex size-11 items-center justify-center rounded-lg border border-control bg-surface text-lg disabled:opacity-40 aria-pressed:border-accent aria-pressed:bg-accent aria-pressed:text-on-accent"
+          aria-label="And a half"
+          aria-pressed={hasHalf}
+          disabled={!value || value === 5}
+          onClick={toggleHalf}
+        >
+          ½
+        </button>
       </div>
       <p className="text-sm text-muted">
-        {value ? `${value} out of 5. Tap the same star to clear it.` : "Not rated"}
+        {!value
+          ? "Not rated"
+          : hasHalf
+            ? `${describeRating(value)}. Tap ½ again to take off the half.`
+            : `${describeRating(value)}. Tap the same star to clear it.`}
       </p>
     </div>
   );

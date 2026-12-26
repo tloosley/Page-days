@@ -72,8 +72,10 @@ Where the specification left a gap, the app does the following.
 
 - You can mark a book as finished before its last page, for example to skip an index. Correcting its entries then leaves it finished. A book that was on its last page goes back to Reading if a correction leaves it short.
 - You can add books in any status, so past reading can count towards the yearly goal.
-- "Read again" copies the title, author, total pages and colour, and starts from page 0. The status is Reading. The rating and notes stay with the first reading.
+- "Read again" is offered for finished and abandoned books. It copies the title, author, total pages and colour, and starts from page 0. The status is Reading. The rating and notes stay with the first reading.
 - You can't log pages against a finished or abandoned book until you change its status.
+- Ratings go from 1 to 5 in half stars. Tapping a star gives a whole number, and **½** adds the half.
+- When a book is finished, it closes and joins the year's books on a shelf. This also happens for a book finished before its last page. If the device asks for reduced motion, the same picture appears without moving.
 - A book's start date moves back if you log or move an entry to before it. If you then correct or delete that entry, it moves to the first entry left.
 - A finish date can't be before the last entry. Moving an entry later than it moves the finish date too.
 - On iPhone and iPad, if the share sheet fails, the app starts a download and asks whether the file saved. Only a "yes" counts as a backup.
@@ -83,6 +85,11 @@ Where the specification left a gap, the app does the following.
 - Entries can't be dated before 2000. A mistyped year would otherwise make the grid centuries long.
 - If you change the goal on the day you first set it, and already have entries for earlier days, the old goal is kept for those days so that they are not recoloured.
 - On a past date you can enter the page you had reached. If the book has a later entry, those pages were counted on that day by mistake, so they move out of the next entry and every later position stays the same. The next entry keeps at least 1 page, and no other entry changes. "Pages read" on a past date only adds pages.
+- An entry can be corrected by the page it reached. The next entry takes the difference, so later page numbers stay the same. Correcting "Pages read" instead changes that entry alone, and later page numbers move with it.
+- If you change only an entry's date, it keeps its pages.
+- "I finished the book" fills in the last page unless you have typed a number. It isn't offered for a date before a later entry.
+- "Log reading" starts on the most recently read book that is in Reading and not yet on its last page.
+- The estimated finish uses up to 14 days, counted from the start date. For a book that began part-way through, they count from the first entry, because the earlier days were never logged.
 - Between midnight and 4 am, "Log reading" asks whether you mean last night or today. It starts on last night if yesterday has no pages yet.
 - Once you type in the log sheet, its date stays put, even past midnight. An untouched sheet follows today.
 - Undo is offered for 8 seconds, and the countdown pauses while you point at or focus the message. It refuses to run if the record has changed since.
@@ -100,7 +107,7 @@ Where the specification left a gap, the app does the following.
 - A streak that runs over New Year, or over the edge of the chosen month, counts only the days inside it.
 - Choosing a month hides the month chart, and the grid still shows the whole year, moved to that month. A year with finished books but no logged pages shows neither.
 - The grid on a year's page is only for looking at. To see or change a day, use Today.
-- The yearly book goal appears only for the current year, because past goals are not kept.
+- A yearly book goal applies from the year you set it until you change it, and past years keep the goal they had. A goal saved before the app kept its year counts from 2026, when the app first came out.
 
 **Screens**
 
@@ -115,7 +122,7 @@ Where the specification left a gap, the app does the following.
 **Backups**
 
 - Imported dates can be up to one day ahead, because a backup may come from a time zone further east.
-- Backup files are now version 2. A copy of the app from before quotes and thoughts can't read them, so update the app before importing.
+- Backup files are now version 3, which added half stars and yearly goals with their year. The app still reads versions 1 and 2. An older copy of the app can't read version 3, so update it before importing.
 - The exported file records its own export time as the last backup, so importing it restores that date.
 
 **Tooling**

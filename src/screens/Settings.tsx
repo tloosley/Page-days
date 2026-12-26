@@ -3,13 +3,14 @@ import {
   deleteAllData,
   exportBackup,
   importBackup,
+  setBookGoal,
   setDailyGoal,
   updateSettings,
 } from "../db/actions";
 import { UserError } from "../db/errors";
 import { parseBackup, summarise, type BackupFile, type BackupSummary } from "../domain/backup";
-import { formatDate, toLocalDate } from "../domain/dates";
-import { goalOn } from "../domain/goals";
+import { dateParts, formatDate, toLocalDate } from "../domain/dates";
+import { bookGoalFor, goalOn } from "../domain/goals";
 import { countPassages } from "../domain/passages";
 import { count, parseWholeNumber } from "../domain/text";
 import type { Theme } from "../domain/types";
@@ -63,14 +64,14 @@ function Goals() {
       />
       <GoalForm
         label="Books a year (optional)"
-        hint="Leave this empty for no yearly goal."
-        saved={settings.yearlyBookGoal ? String(settings.yearlyBookGoal) : ""}
+        hint="Leave this empty for no goal. Past years keep the goal they had."
+        saved={String(bookGoalFor(settings.bookGoals, dateParts(today).year) ?? "")}
         onSave={async (text) => {
           const books = parseWholeNumber(text);
           if (text.trim() && !books) {
             throw new UserError("Enter a whole number of books, 1 or more, or leave it empty.");
           }
-          await updateSettings({ yearlyBookGoal: books ?? undefined });
+          await setBookGoal(books ?? undefined);
         }}
       />
     </Section>

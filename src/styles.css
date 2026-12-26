@@ -130,7 +130,36 @@
   }
 }
 
+.finish-book {
+  perspective: 40rem;
+  transform-style: preserve-3d;
+}
+.finish-leaf,
+.finish-cover {
+  transform-origin: left;
+}
+
 @media (prefers-reduced-motion: no-preference) {
+  /* The book starts open, and its last pages and cover close over it from the left. */
+  .finish-book {
+    animation: finish-settle 1500ms ease-in-out both;
+  }
+  .finish-leaf {
+    animation: finish-turn 600ms ease-in-out both;
+  }
+  .finish-cover {
+    animation: finish-turn 700ms 800ms ease-in-out both;
+  }
+  .finish-tick {
+    animation: finish-pop 300ms 1500ms ease-out both;
+  }
+  .finish-tick path {
+    stroke-dasharray: 1;
+    animation: finish-draw 350ms 1650ms ease-out both;
+  }
+  .finish-spine {
+    animation: finish-shelve 450ms 1900ms ease-out both;
+  }
   dialog[open] {
     animation: sheet-in 160ms ease-out;
   }
@@ -143,6 +172,42 @@
   from {
     opacity: 0;
     transform: translateY(1rem);
+  }
+}
+
+@keyframes finish-turn {
+  from {
+    transform: rotateY(-170deg);
+  }
+}
+
+/* Open, the book is twice as wide, so it starts further right to stay centred. */
+@keyframes finish-settle {
+  from {
+    translate: 50%;
+  }
+  60% {
+    translate: 50%;
+  }
+}
+
+@keyframes finish-pop {
+  from {
+    opacity: 0;
+    scale: 0.4;
+  }
+}
+
+@keyframes finish-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+}
+
+@keyframes finish-shelve {
+  from {
+    opacity: 0;
+    translate: 0 -1.5rem;
   }
 }
 

@@ -101,16 +101,16 @@ describe("your year", () => {
     expect(screen.getByText("No books finished in February 2025.")).toBeVisible();
   });
 
-  it("offers months up to now, and the book goal, only for the current year", async () => {
-    await db.settings.put({ id: "settings", theme: "system", yearlyBookGoal: 12 });
+  it("offers months up to now, and shows the book goal each year had", async () => {
+    await db.settings.put({ id: "settings", theme: "system", bookGoals: [2025, 2026].map((fromYear) => ({ fromYear, books: fromYear - 2015 })) });
     const user = await open("#/year/2026");
     const options = () => within(screen.getByLabelText("Show")).getAllByRole("option");
     expect(options().at(-1)).toHaveTextContent("July");
-    expect(figure("Books finished")).toHaveTextContent("0of 12 books");
+    expect(figure("Books finished")).toHaveTextContent("0of 11 books");
     await user.click(screen.getByRole("link", { name: "Previous year, 2025" }));
     await heading("2025");
     expect(options()).toHaveLength(13);
-    expect(figure("Books finished")).toHaveTextContent("2books");
+    expect(figure("Books finished")).toHaveTextContent("2of 10 books");
   });
 
   it("says when the current year has nothing yet, and still leads to the last one", async () => {

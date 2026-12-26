@@ -82,8 +82,11 @@ export function estimateFinish(
   bookSessions: readonly Session[],
   today: LocalDate,
 ): Estimate | null {
-  const sinceStart = book.startedOn ? daysBetween(book.startedOn, today) + 1 : ESTIMATE_WINDOW_DAYS;
-  const days = Math.min(ESTIMATE_WINDOW_DAYS, Math.max(1, sinceStart));
+  const firstEntry = earliestDate(bookSessions);
+  if (!firstEntry) return null;
+  // Pages before the starting page were never logged, so the days they took don't count either.
+  const from = book.startPage > 0 ? firstEntry : (book.startedOn ?? firstEntry);
+  const days = Math.min(ESTIMATE_WINDOW_DAYS, Math.max(1, daysBetween(from, today) + 1));
   const pages = pagesInRange(bookSessions, addDays(today, 1 - days), today);
   if (pages === 0) return null;
   const pagesLeft = book.totalPages - book.startPage - sumPages(bookSessions);

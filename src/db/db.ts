@@ -1,5 +1,6 @@
 import Dexie, { type EntityTable } from "dexie";
 import { toLocalDate } from "../domain/dates";
+import { fromUndatedBookGoal } from "../domain/goals";
 import {
   DEFAULT_PAGES_PER_DAY,
   DEFAULT_SETTINGS,
@@ -28,6 +29,17 @@ class PageDaysDb extends Dexie {
     });
     // Tables that are not mentioned stay as they are.
     this.version(2).stores({ passages: "id, bookId" });
+    // Yearly goals now keep their year, so that past years can show the goal they had.
+    this.version(3).upgrade((transaction) =>
+      transaction
+        .table<Settings & { yearlyBookGoal?: number }>("settings")
+        .toCollection()
+        .modify((settings) => {
+          const goals = fromUndatedBookGoal(settings.yearlyBookGoal);
+          if (goals) settings.bookGoals = goals;
+          delete settings.yearlyBookGoal;
+        }),
+    );
     // Runs once, in the transaction that creates the database.
     this.on("populate", () => this.addDefaults());
   }

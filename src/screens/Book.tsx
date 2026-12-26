@@ -2,7 +2,7 @@ import { useState, type ReactNode } from "react";
 import { Navigate, useParams } from "react-router";
 import { readAgain, setRating, setStatus, type Saved } from "../db/actions";
 import { describeError } from "../db/errors";
-import { isLoggable, STATUS_LABELS } from "../domain/books";
+import { describeRating, isLoggable, STATUS_LABELS } from "../domain/books";
 import { formatDate } from "../domain/dates";
 import { compareSessions } from "../domain/progress";
 import { count } from "../domain/text";
@@ -50,7 +50,7 @@ function BookDetails({ book, sessions }: { book: Book; sessions: readonly Sessio
   }
 
   function changeRating(rating: Rating | undefined) {
-    void save(() => setRating(book.id, rating), rating ? `Rated ${rating} out of 5.` : "Rating cleared.");
+    void save(() => setRating(book.id, rating), rating ? `Rated ${describeRating(rating)}.` : "Rating cleared.");
   }
 
   async function startAgain() {
@@ -125,14 +125,16 @@ function BookDetails({ book, sessions }: { book: Book; sessions: readonly Sessio
         <div className="grid grid-cols-2 gap-3">
           <button
             type="button"
-            className="btn btn-secondary"
+            className={`btn btn-secondary ${isLoggable(book) ? "col-span-2" : ""}`}
             onClick={() => open({ kind: "edit-book", book })}
           >
             Edit book
           </button>
-          <button type="button" className="btn btn-secondary" onClick={() => void startAgain()}>
-            Read again
-          </button>
+          {!isLoggable(book) && (
+            <button type="button" className="btn btn-secondary" onClick={() => void startAgain()}>
+              Read again
+            </button>
+          )}
           <button
             type="button"
             className="btn col-span-2 text-danger underline-offset-4 hover:underline"

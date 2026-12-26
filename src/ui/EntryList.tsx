@@ -2,7 +2,8 @@ import { Link } from "react-router";
 import { deleteEntry, describeBookEffect } from "../db/actions";
 import { describeError } from "../db/errors";
 import { formatDate } from "../domain/dates";
-import { count } from "../domain/text";
+import { pagesReached } from "../domain/progress";
+import { count, formatNumber } from "../domain/text";
 import type { Session } from "../domain/types";
 import { useAppData } from "./AppData";
 import { recoverFocus } from "./focus";
@@ -12,7 +13,7 @@ import { useToast } from "./Toast";
 
 /** Entries for one day (titled by book) or for one book (titled by date). */
 export function EntryList({ sessions, titleBy }: { sessions: readonly Session[]; titleBy: "book" | "date" }) {
-  const { books } = useAppData();
+  const { books, sessionsByBook } = useAppData();
   const { open } = useSheets();
   const toast = useToast();
 
@@ -28,10 +29,19 @@ export function EntryList({ sessions, titleBy }: { sessions: readonly Session[];
     recoverFocus();
   }
 
+  // Worked out once for each book, not once for each entry.
+  const pages = new Map(
+    books
+      .filter((book) => sessions.some((session) => session.bookId === book.id))
+      .map((book) => [book.id, pagesReached(book, sessionsByBook.get(book.id) ?? [])]),
+  );
+
   return (
     <ul className="divide-y divide-line">
       {sessions.map((session) => {
-        const title = books.find((book) => book.id === session.bookId)?.title ?? "";
+        const book = books.find((other) => other.id === session.bookId);
+        const title = book?.title ?? "";
+        const reached = book && pages.get(book.id)?.get(session.id);
         const name = `${count(session.pages, "page")} of ${title}, ${formatDate(session.date)}`;
         return (
           <li key={session.id} className="flex items-start gap-1 py-2">
@@ -45,7 +55,10 @@ export function EntryList({ sessions, titleBy }: { sessions: readonly Session[];
                   formatDate(session.date)
                 )}
               </p>
-              <p className="text-sm text-muted">{count(session.pages, "page")}</p>
+              <p className="text-sm text-muted">
+                {count(session.pages, "page")}
+                {reached !== undefined && `, to page ${formatNumber(reached)}`}
+              </p>
               {session.note && <p className="mt-1 text-sm whitespace-pre-line">{session.note}</p>}
             </div>
             <button

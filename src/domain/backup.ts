@@ -1,9 +1,11 @@
 import {
   BOOK_STATUSES,
   PASSAGE_KINDS,
+  RATINGS,
   THEMES,
   type AppData,
   type Book,
+  type BookGoal,
   type BookStatus,
   type Goal,
   type LocalDate,
@@ -16,13 +18,14 @@ import {
 } from "./types";
 import { isBookColour } from "./books";
 import { addDays, daysBetween, isLocalDate, toLocalDate } from "./dates";
+import { fromUndatedBookGoal } from "./goals";
 import { EARLIEST_ENTRY_DATE, earliestDate, sumPages } from "./progress";
 import { formatNumber } from "./text";
 
 export const BACKUP_APP = "page-days";
-export const BACKUP_VERSION = 2;
-/** Version 1 files have no quotes or thoughts. */
-const READABLE_VERSIONS: readonly unknown[] = [1, BACKUP_VERSION];
+export const BACKUP_VERSION = 3;
+/** Version 1 has no quotes or thoughts. Versions 1 and 2 have one yearly goal, without its year. */
+const READABLE_VERSIONS: readonly unknown[] = [1, 2, BACKUP_VERSION];
 export const BACKUP_REMINDER_DAYS = 30;
 
 export interface BackupFile {
@@ -204,7 +207,7 @@ export function parseBackup(text: string, today: LocalDate): ParsedBackup {
       rating:
         fields.rating === undefined
           ? undefined
-          : read.oneOf<Rating>(fields, "rating", where, [1, 2, 3, 4, 5]),
+          : read.oneOf<Rating>(fields, "rating", where, RATINGS),
       notes: read.optionalText(fields, "notes", where),
       createdAt: read.timestamp(fields, "createdAt", where),
       updatedAt: read.timestamp(fields, "updatedAt", where),
@@ -269,10 +272,7 @@ export function parseBackup(text: string, today: LocalDate): ParsedBackup {
   const settings: Settings = compact({
     id: "settings",
     theme: settingsFields ? read.oneOf<Theme>(settingsFields, "theme", "Settings", THEMES) : "system",
-    yearlyBookGoal:
-      settingsFields?.yearlyBookGoal === undefined
-        ? undefined
-        : read.integer(settingsFields, "yearlyBookGoal", "Settings", 1),
+    bookGoals: settingsFields ? readBookGoals(read, settingsFields, file.version) : undefined,
     lastBackupAt:
       settingsFields?.lastBackupAt === undefined
         ? undefined
@@ -287,6 +287,7 @@ export function parseBackup(text: string, today: LocalDate): ParsedBackup {
   reportDuplicates(read, "Entries", sessions.map((session) => session.id));
   reportDuplicates(read, "Quotes and thoughts", passages.map((passage) => passage.id));
   reportDuplicates(read, "Goals", goals.map((goal) => goal.effectiveFrom));
+  reportDuplicates(read, "Yearly goals", (settings.bookGoals ?? []).map((goal) => String(goal.fromYear)));
 
   const pagesLeft = new Map(books.map((book) => [book.id, book.totalPages - book.startPage]));
   sessions.forEach((session, index) => {
@@ -315,6 +316,25 @@ export function parseBackup(text: string, today: LocalDate): ParsedBackup {
       data: { books, sessions, passages, goals, settings },
     },
   };
+}
+
+function readBookGoals(read: Reader, settings: Fields, version: unknown): BookGoal[] | undefined {
+  if (version !== BACKUP_VERSION) {
+    if (settings.yearlyBookGoal === undefined) return undefined;
+    return fromUndatedBookGoal(read.integer(settings, "yearlyBookGoal", "Settings", 1));
+  }
+  if (settings.bookGoals === undefined) return undefined;
+  return read.list(settings.bookGoals, "Yearly goals").flatMap((value, index): BookGoal[] => {
+    const where = `Yearly goal ${index + 1}`;
+    const fields = read.object(value, where);
+    if (!fields) return [];
+    return [
+      {
+        fromYear: read.integer(fields, "fromYear", where, 2000),
+        books: fields.books === null ? null : read.integer(fields, "books", where, 1),
+      },
+    ];
+  });
 }
 
 function reportDuplicates(read: Reader, where: string, keys: readonly string[]): void {

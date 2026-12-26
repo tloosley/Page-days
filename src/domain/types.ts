@@ -4,7 +4,8 @@ export type LocalDate = string;
 export const BOOK_STATUSES = ["reading", "want", "paused", "finished", "abandoned"] as const;
 export type BookStatus = (typeof BOOK_STATUSES)[number];
 
-export type Rating = 1 | 2 | 3 | 4 | 5;
+export const RATINGS = [1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5] as const;
+export type Rating = (typeof RATINGS)[number];
 
 export interface Book {
   id: string;
@@ -51,12 +52,18 @@ export interface Goal {
   pagesPerDay: number;
 }
 
+/** Books to finish in a year, from `fromYear` until a later goal. Null means no goal. */
+export interface BookGoal {
+  fromYear: number;
+  books: number | null;
+}
+
 export const THEMES = ["system", "light", "dark"] as const;
 export type Theme = (typeof THEMES)[number];
 
 export interface Settings {
   id: "settings";
-  yearlyBookGoal?: number;
+  bookGoals?: BookGoal[];
   theme: Theme;
   lastBackupAt?: string;
   /** Quotes and thoughts are optional, and off unless this is true. */
