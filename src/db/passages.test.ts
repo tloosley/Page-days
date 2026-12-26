@@ -5,6 +5,7 @@ import { toLocalDate } from "../domain/dates";
 import { DEFAULT_SETTINGS } from "../domain/types";
 import { makeBook, makePassage, makeSession } from "../test/factories";
 import {
+  addBook,
   addPassage,
   deleteAllData,
   deleteBook,
@@ -136,6 +137,20 @@ describe("quotes and thoughts", () => {
     await db.books.delete(book.id);
     expect((await readAll()).passages).toEqual([]);
     expect(read(JSON.stringify(await exportBackup())).data.passages).toEqual([]);
+  });
+
+  it("does not undo adding a book that has been added to since", async () => {
+    const before = makeBook();
+    const { value: book, undo } = await addBook(before);
+    await db.passages.add(makePassage({ bookId: book.id }));
+    await expect(undo()).rejects.toThrow("added to since");
+    await db.passages.clear();
+    await db.sessions.add(makeSession(today, 5, { bookId: book.id }));
+    await expect(undo()).rejects.toThrow("added to since");
+    expect(await db.books.count()).toBe(1);
+    await db.sessions.clear();
+    await undo();
+    expect(await db.books.count()).toBe(0);
   });
 
   it("stays with the first reading after 'Read again'", async () => {

@@ -93,10 +93,15 @@ async function save<T>(
 
 async function apply(changes: readonly Change[]): Promise<void> {
   const bookIds = new Set<string>();
+  const removed = new Set<string>();
   for (const change of changes) {
     if (change.table === "books") {
       if (change.after) await db.books.put(compact(change.after));
-      else if (change.before) await db.books.delete(change.before.id);
+      else if (change.before) {
+        await db.books.delete(change.before.id);
+        removed.add(change.before.id);
+      }
+      bookIds.add((change.after ?? change.before)?.id ?? "");
     } else {
       if (change.table === "sessions") {
         if (change.after) await db.sessions.put(compact(change.after));
@@ -115,7 +120,9 @@ async function apply(changes: readonly Change[]): Promise<void> {
     const sessions = await sessionsOf(bookId);
     if (!book) {
       if (sessions.length === 0 && (await passagesOf(bookId)).length === 0) continue;
-      throw new UserError("That book has been deleted.");
+      throw new UserError(
+        removed.has(bookId) ? "This book has been added to since." : "That book has been deleted.",
+      );
     }
     if (currentPage(book, sessions) > book.totalPages) {
       throw new UserError("That would take the book past its last page.");
