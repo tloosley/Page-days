@@ -42,6 +42,11 @@ export function toLocalDate(instant: Date): LocalDate {
   return format(instant.getFullYear(), instant.getMonth() + 1, instant.getDate());
 }
 
+/** Before 4 am, reading often belongs to the evening before. */
+export function isSmallHours(instant: Date): boolean {
+  return instant.getHours() < 4;
+}
+
 export function isLocalDate(value: unknown): value is LocalDate {
   return (
     typeof value === "string" &&

@@ -1,7 +1,8 @@
 import { useState, type FormEvent } from "react";
 import { addEntry } from "../db/actions";
 import { isLoggable, sortByRecentlyRead } from "../domain/books";
-import { checkPages, currentPage, pagesFromNowOnPage } from "../domain/progress";
+import { addDays, formatDate, isSmallHours, toLocalDate } from "../domain/dates";
+import { checkEntryDate, currentPage, pageOn, planEntry, type EntryMode } from "../domain/progress";
 import { count, formatNumber, parseWholeNumber } from "../domain/text";
 import type { LocalDate } from "../domain/types";
 import { useAppData } from "./AppData";
@@ -11,24 +12,25 @@ import { useSheets } from "./sheetContext";
 import { useToast } from "./Toast";
 import { useSave } from "./useSave";
 
-type Mode = "page" | "pages";
-
 export function LogSheet({ bookId, date: initialDate }: { bookId?: string; date?: LocalDate }) {
-  const { books, sessionsByBook, today } = useAppData();
+  const { books, sessionsByBook, pagesByDate, today } = useAppData();
   const { open, close } = useSheets();
   const toast = useToast();
   const { saving, error, run } = useSave();
 
   const choices = sortByRecentlyRead(books.filter(isLoggable), sessionsByBook);
   const [chosenId, setChosenId] = useState(bookId ?? choices[0]?.id);
-  const [chosenMode, setMode] = useState<Mode>("page");
+  const [mode, setMode] = useState<EntryMode>("page");
+  const [openedAt] = useState(() => new Date());
   const [chosenDate, setDate] = useState(initialDate);
   const [amount, setAmount] = useState("");
   const [note, setNote] = useState("");
 
   const book = choices.find((choice) => choice.id === chosenId) ?? choices[0];
-  const date = chosenDate ?? today;
-  const mode = date === today ? chosenMode : "pages";
+  const yesterday = addDays(today, -1);
+  // Once offered, the choice stays while the sheet is open, but not into another day.
+  const offerLastNight = !initialDate && isSmallHours(openedAt) && toLocalDate(openedAt) === today;
+  const date = chosenDate ?? (offerLastNight && !pagesByDate.get(yesterday) ? yesterday : today);
 
   if (!book) {
     return (
@@ -41,24 +43,47 @@ export function LogSheet({ bookId, date: initialDate }: { bookId?: string; date?
     );
   }
 
-  const current = currentPage(book, sessionsByBook.get(book.id) ?? []);
+  const sessions = sessionsByBook.get(book.id) ?? [];
+  const current = currentPage(book, sessions);
+  const reached = pageOn(book, sessions, date);
+  const lastPage = formatNumber(book.totalPages);
   const entered = parseWholeNumber(amount);
-  const checked =
-    mode === "page" ? pagesFromNowOnPage(book, current, entered) : checkPages(book, current, entered);
+  const plan = planEntry(book, sessions, { mode, amount: entered, date }, today);
 
   function hint(): string {
-    if (!checked.ok) return `You’re on page ${formatNumber(current)} of ${formatNumber(book?.totalPages ?? 0)}.`;
-    return mode === "page"
-      ? `That’s ${count(checked.value, "page")}, from page ${formatNumber(current)}.`
-      : `That takes you to page ${formatNumber(current + checked.value)} of ${formatNumber(book?.totalPages ?? 0)}.`;
+    if (!plan.ok) {
+      return mode === "page" && date !== today && checkEntryDate(date, today).ok
+        ? `You had reached page ${formatNumber(reached)} of ${lastPage} by ${formatDate(date)}.`
+        : `You’re on page ${formatNumber(current)} of ${lastPage}.`;
+    }
+    const { pages, from, moved } = plan.value;
+    if (mode === "pages") return `That takes you to page ${formatNumber(from + pages)} of ${lastPage}.`;
+    return moved
+      ? `That’s ${count(pages, "page")}, moved from your entry on ${formatDate(moved.session.date)}, which goes from ${formatNumber(moved.session.pages)} to ${formatNumber(moved.left)}.`
+      : `That’s ${count(pages, "page")}, from page ${formatNumber(from)}.`;
+  }
+
+  function changeDate(next: LocalDate) {
+    // "I’m now on page" and "I reached page" are different claims.
+    if (mode === "page" && (next === today) !== (date === today)) setAmount("");
+    setDate(next);
+  }
+
+  /** From the first keystroke the date stays put, so midnight can’t move the typing to another day. */
+  function typing(set: (text: string) => void) {
+    return (text: string) => {
+      setDate(date);
+      set(text);
+    };
   }
 
   async function submit(event: FormEvent, id: string) {
     event.preventDefault();
     const saved = await run(() => addEntry({ bookId: id, mode, amount: entered, date, note }));
     if (!saved) return;
-    const { book: updated, session, reachedEnd } = saved.value;
-    const notice = { message: `Saved ${count(session.pages, "page")}.`, undo: saved.undo };
+    const { book: updated, session, reachedEnd, movedFrom } = saved.value;
+    const moved = movedFrom ? `, moved from your entry on ${formatDate(movedFrom.date)}` : "";
+    const notice = { message: `Saved ${count(session.pages, "page")}${moved}.`, undo: saved.undo };
     if (reachedEnd) {
       open({ kind: "finish", book: updated, notice });
     } else {
@@ -94,7 +119,7 @@ export function LogSheet({ bookId, date: initialDate }: { bookId?: string; date?
           <p className="font-medium">{book.title}</p>
         )}
 
-        <Segmented<Mode>
+        <Segmented<EntryMode>
           legend="What to enter"
           value={mode}
           onChange={(next) => {
@@ -102,7 +127,7 @@ export function LogSheet({ bookId, date: initialDate }: { bookId?: string; date?
             setAmount("");
           }}
           options={[
-            { value: "page", label: "I’m now on page", disabled: date !== today },
+            { value: "page", label: date === today ? "I’m now on page" : "I reached page" },
             { value: "pages", label: "Pages read" },
           ]}
         />
@@ -115,31 +140,29 @@ export function LogSheet({ bookId, date: initialDate }: { bookId?: string; date?
               enterKeyHint="done"
               className="text-xl"
               value={amount}
-              onChange={setAmount}
+              onChange={typing(setAmount)}
             />
           )}
         </Field>
 
-        <Field
-          label="Date"
-          hint={date === today ? "Today" : "For a past date, enter the number of pages read."}
-        >
-          {(props) => (
-            <DateInput
-              {...props}
-              max={today}
-              value={date}
-              onChange={(next) => {
-                // The number means something different in the other mode.
-                if ((next === today ? chosenMode : "pages") !== mode) setAmount("");
-                setDate(next === today ? undefined : next);
-              }}
-            />
-          )}
+        {offerLastNight && (
+          <Segmented<LocalDate>
+            legend="Which day?"
+            value={date}
+            onChange={changeDate}
+            options={[
+              { value: yesterday, label: "Last night" },
+              { value: today, label: "Today" },
+            ]}
+          />
+        )}
+
+        <Field label="Date" hint={date === today ? "Today" : undefined}>
+          {(props) => <DateInput {...props} max={today} value={date} onChange={changeDate} />}
         </Field>
 
         <Field label="Note (optional)">
-          {(props) => <TextInput {...props} value={note} onChange={setNote} />}
+          {(props) => <TextInput {...props} value={note} onChange={typing(setNote)} />}
         </Field>
 
         <FormError message={error} />
