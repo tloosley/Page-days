@@ -9,6 +9,7 @@ import { currentStreak } from "../domain/reading";
 import { count, formatNumber } from "../domain/text";
 import type { LocalDate } from "../domain/types";
 import { useAppData } from "../ui/AppData";
+import { BackupReminder } from "../ui/BackupReminder";
 import { BookForm } from "../ui/BookForm";
 import { Bar, BookProgress, Cover, EstimatedFinish } from "../ui/bookParts";
 import { ContributionGrid } from "../ui/ContributionGrid";
@@ -25,6 +26,7 @@ export function TodayScreen() {
   const { books, today } = useAppData();
   return (
     <Page title="Today" subtitle={withWeekday(today)}>
+      <BackupReminder />
       {books.length === 0 ? <FirstBook /> : <Reading />}
     </Page>
   );
@@ -120,11 +122,11 @@ function Reading() {
         </section>
       )}
 
-      <div className="pointer-events-none sticky bottom-(--tab-bar) z-10 -mx-4 px-4 py-3">
+      <div className="sticky bottom-(--tab-bar) z-10 -mx-1 bg-paper px-1 py-3">
         {books.some(isLoggable) ? (
           <button
             type="button"
-            className="btn btn-primary pointer-events-auto min-h-12 w-full shadow-md"
+            className="btn btn-primary min-h-12 w-full"
             onClick={() => open({ kind: "log", bookId: active?.id })}
           >
             <PlusIcon className="size-5" />
@@ -133,7 +135,7 @@ function Reading() {
         ) : (
           <button
             type="button"
-            className="btn btn-primary pointer-events-auto min-h-12 w-full shadow-md"
+            className="btn btn-primary min-h-12 w-full"
             onClick={() => open({ kind: "add-book" })}
           >
             <PlusIcon className="size-5" />

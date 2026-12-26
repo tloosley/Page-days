@@ -1,9 +1,10 @@
 import { NavLink, Outlet } from "react-router";
-import { BooksIcon, GridIcon } from "./icons";
+import { BooksIcon, ChartIcon, GridIcon } from "./icons";
 
 const TABS = [
   { to: "/", label: "Today", Icon: GridIcon },
   { to: "/library", label: "Library", Icon: BooksIcon },
+  { to: "/stats", label: "Stats", Icon: ChartIcon },
 ];
 
 export function Layout() {
