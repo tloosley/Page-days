@@ -73,14 +73,13 @@ describe("a page reached on a past date", () => {
     expect(await db.sessions.count()).toBe(2);
   });
 
-  it("clears a page number, but not a number of pages, on changing between today and a past date", async () => {
+  it("keeps the number when the date changes, and works it out again", async () => {
     render(<App />);
     await log();
     await user.type(page(), "120");
     await setDate("2026-12-23");
-    expect(page()).toHaveValue("");
-    await user.type(page(), "115");
-    expect(screen.getByText("That’s 5 pages, from page 110.")).toBeInTheDocument();
+    expect(page()).toHaveValue("120");
+    expect(screen.getByText("That’s 10 pages, from page 110.")).toBeInTheDocument();
     await user.click(radio("Pages read"));
     await user.type(screen.getByLabelText("Number of pages"), "12");
     await setDate("2026-12-26");

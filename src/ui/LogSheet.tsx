@@ -63,12 +63,6 @@ export function LogSheet({ bookId, date: initialDate }: { bookId?: string; date?
       : `That’s ${count(pages, "page")}, from page ${formatNumber(from)}.`;
   }
 
-  function changeDate(next: LocalDate) {
-    // "I’m now on page" and "I reached page" are different claims.
-    if (mode === "page" && (next === today) !== (date === today)) setAmount("");
-    setDate(next);
-  }
-
   /** From the first keystroke the date stays put, so midnight can’t move the typing to another day. */
   function typing(set: (text: string) => void) {
     return (text: string) => {
@@ -119,6 +113,18 @@ export function LogSheet({ bookId, date: initialDate }: { bookId?: string; date?
           <p className="font-medium">{book.title}</p>
         )}
 
+        {offerLastNight && (
+          <Segmented<LocalDate>
+            legend="Which day?"
+            value={date}
+            onChange={setDate}
+            options={[
+              { value: yesterday, label: "Last night" },
+              { value: today, label: "Today" },
+            ]}
+          />
+        )}
+
         <Segmented<EntryMode>
           legend="What to enter"
           value={mode}
@@ -145,20 +151,8 @@ export function LogSheet({ bookId, date: initialDate }: { bookId?: string; date?
           )}
         </Field>
 
-        {offerLastNight && (
-          <Segmented<LocalDate>
-            legend="Which day?"
-            value={date}
-            onChange={changeDate}
-            options={[
-              { value: yesterday, label: "Last night" },
-              { value: today, label: "Today" },
-            ]}
-          />
-        )}
-
         <Field label="Date" hint={date === today ? "Today" : undefined}>
-          {(props) => <DateInput {...props} max={today} value={date} onChange={changeDate} />}
+          {(props) => <DateInput {...props} max={today} value={date} onChange={setDate} />}
         </Field>
 
         <Field label="Note (optional)">

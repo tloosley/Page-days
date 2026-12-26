@@ -1,12 +1,20 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../App";
 import { db } from "../db/db";
 import { addDays, toLocalDate } from "../domain/dates";
 import { makeBook, makeSession } from "../test/factories";
 
 const today = toLocalDate(new Date());
+
+// Noon, because in the small hours the log sheet may start on yesterday.
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date(`${today}T12:00:00`) });
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 async function addReading(title: string, ...entries: [daysAgo: number, note?: string][]) {
   const book = makeBook({ title });
