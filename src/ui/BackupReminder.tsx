@@ -24,14 +24,14 @@ export function BackupReminder() {
 
   return (
     <DismissibleNotice title="Back up your reading" onDismiss={dismiss}>
-      <p>
+      <div>
         {data.settings.lastBackupAt
           ? "Your last backup was more than 30 days ago."
-          : "Your books are stored only on this device."}{" "}
-        <Link to="/settings" className="font-medium text-accent underline underline-offset-4">
+          : "Your books are stored only on this device."}
+        <Link to="/settings" className="-mb-2 flex min-h-11 items-center font-medium text-accent underline underline-offset-4">
           Export a backup
         </Link>
-      </p>
+      </div>
     </DismissibleNotice>
   );
 }

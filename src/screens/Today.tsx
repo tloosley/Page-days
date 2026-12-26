@@ -15,6 +15,7 @@ import { Bar, BookProgress, Cover, EstimatedFinish } from "../ui/bookParts";
 import { ContributionGrid } from "../ui/ContributionGrid";
 import { EntryList } from "../ui/EntryList";
 import { BackIcon, ForwardIcon, PlusIcon } from "../ui/icons";
+import { InstallNotice } from "../ui/InstallNotice";
 import { Page } from "../ui/Page";
 import { useSheets } from "../ui/sheetContext";
 
@@ -26,6 +27,7 @@ export function TodayScreen() {
   const { books, today } = useAppData();
   return (
     <Page title="Today" subtitle={withWeekday(today)}>
+      <InstallNotice />
       <BackupReminder />
       {books.length === 0 ? <FirstBook /> : <Reading />}
     </Page>
@@ -100,7 +102,7 @@ function Reading() {
               <div>
                 <Link
                   to={`/books/${active.id}`}
-                  className="font-semibold underline-offset-4 hover:underline"
+                  className="-my-2.5 inline-flex min-h-11 min-w-11 items-center font-semibold underline-offset-4 hover:underline"
                 >
                   {active.title}
                 </Link>

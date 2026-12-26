@@ -1,5 +1,6 @@
 import { NavLink, Outlet } from "react-router";
 import { BooksIcon, ChartIcon, GridIcon } from "./icons";
+import { UpdateNotice } from "./UpdateNotice";
 
 const TABS = [
   { to: "/", label: "Today", Icon: GridIcon },
@@ -10,6 +11,7 @@ const TABS = [
 export function Layout() {
   return (
     <>
+      <UpdateNotice />
       <main className="mx-auto w-full max-w-2xl pt-[env(safe-area-inset-top)] pr-[max(1rem,env(safe-area-inset-right))] pb-[calc(var(--tab-bar)+1rem)] pl-[max(1rem,env(safe-area-inset-left))]">
         <Outlet />
       </main>
