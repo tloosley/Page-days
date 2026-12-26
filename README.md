@@ -114,6 +114,7 @@ Where the specification left a gap, the app does the following.
 - Library stands the books you are reading, and those you have finished, on shelves. Longer books have thicker spines. Books in other statuses, and all search results, are lists, because a spine has no room for dates and ratings.
 - Today shows up to 3 books you are reading, the most recently read first, and links to the rest.
 - Beside the streak, Today shows how many of the last 28 days you read on, or since your first entry if that is sooner. It appears after 3 days, and today counts only once it has pages.
+- The reading journey on Stats counts every page ever logged. A page is a mile until you choose another length, and the paper page is 19.8 cm, the height of a standard British paperback. A comparison says "about the same as" within 5%. Distances between cities are straight lines between their centres.
 - Both bar charts on Stats cover the current calendar year.
 - The bars are horizontal, so that every value fits beside its bar at 320 px.
 - In the grid, today has an outline inside its square and the selected day has one outside. Home and End jump to the oldest and newest day.
@@ -124,6 +125,7 @@ Where the specification left a gap, the app does the following.
 
 - Imported dates can be up to one day ahead, because a backup may come from a time zone further east.
 - Backup files are now version 3, which added half stars and yearly goals with their year. The app still reads versions 1 and 2. An older copy of the app can't read version 3, so update it before importing.
+- The length of a page in the reading journey is in backups. Version 3 copies of the app that don't know it ignore it, so the version stays the same.
 - The exported file records its own export time as the last backup, so importing it restores that date.
 
 **Tooling**

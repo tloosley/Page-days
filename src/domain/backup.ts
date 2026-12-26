@@ -1,5 +1,6 @@
 import {
   BOOK_STATUSES,
+  PAGE_LENGTH_IDS,
   PASSAGE_KINDS,
   RATINGS,
   THEMES,
@@ -9,6 +10,7 @@ import {
   type BookStatus,
   type Goal,
   type LocalDate,
+  type PageLength,
   type Passage,
   type PassageKind,
   type Rating,
@@ -281,6 +283,10 @@ export function parseBackup(text: string, today: LocalDate): ParsedBackup {
       file.version === 1 || settingsFields?.showPassages === undefined
         ? undefined
         : read.boolean(settingsFields, "showPassages", "Settings"),
+    pageLength:
+      settingsFields?.pageLength === undefined
+        ? undefined
+        : read.oneOf<PageLength>(settingsFields, "pageLength", "Settings", PAGE_LENGTH_IDS),
   });
 
   reportDuplicates(read, "Books", books.map((book) => book.id));

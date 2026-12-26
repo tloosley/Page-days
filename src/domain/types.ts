@@ -61,6 +61,9 @@ export interface BookGoal {
 export const THEMES = ["system", "light", "dark"] as const;
 export type Theme = (typeof THEMES)[number];
 
+export const PAGE_LENGTH_IDS = ["paper", "foot", "metre", "100-metres", "kilometre", "mile"] as const;
+export type PageLength = (typeof PAGE_LENGTH_IDS)[number];
+
 export interface Settings {
   id: "settings";
   bookGoals?: BookGoal[];
@@ -68,6 +71,8 @@ export interface Settings {
   lastBackupAt?: string;
   /** Quotes and thoughts are optional, and off unless this is true. */
   showPassages?: boolean;
+  /** How long a page counts as in the reading journey. */
+  pageLength?: PageLength;
 }
 
 export interface AppData {
