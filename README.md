@@ -41,7 +41,7 @@ To set it up once:
 
 The site appears at `https://<user>.github.io/<repo>/`. The build takes `<repo>` from the GitHub Actions environment, so nothing needs changing if you rename or fork the repository. Browsers store data by site address, not path, but the installed app is tied to its path. Export a backup before renaming.
 
-When you deploy a new version, open copies of the app show "Refresh to update". They never reload by themselves.
+When you deploy a new version, open copies of the app show "Refresh to update". They look for one when opened, and when you return to them after 10 minutes or more. **Check for updates** in Settings looks straight away. They never reload by themselves.
 
 ## Installing on a phone
 
