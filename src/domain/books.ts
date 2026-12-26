@@ -1,0 +1,87 @@
+import { BOOK_STATUSES, type Book, type BookStatus, type Session } from "./types";
+import { compareSessions, latestSession } from "./progress";
+
+export const STATUS_LABELS: Record<BookStatus, string> = {
+  reading: "Reading",
+  want: "Want to read",
+  paused: "Paused",
+  finished: "Finished",
+  abandoned: "Abandoned",
+};
+
+/** Spine colours. Each has at least 4.5:1 contrast with white text. */
+export const BOOK_COLOURS = {
+  moss: { label: "Moss", hex: "#4f6f3a" },
+  teal: { label: "Teal", hex: "#2f6f6d" },
+  slate: { label: "Slate", hex: "#4a6076" },
+  ink: { label: "Ink", hex: "#3f3d56" },
+  plum: { label: "Plum", hex: "#76476b" },
+  brick: { label: "Brick", hex: "#9a3b3b" },
+  clay: { label: "Clay", hex: "#99502c" },
+  ochre: { label: "Ochre", hex: "#856112" },
+} as const;
+
+export type BookColour = keyof typeof BOOK_COLOURS;
+export const BOOK_COLOUR_KEYS = Object.keys(BOOK_COLOURS) as BookColour[];
+
+export function isBookColour(value: unknown): value is BookColour {
+  return typeof value === "string" && Object.hasOwn(BOOK_COLOURS, value);
+}
+
+export function colourHex(key: string): string {
+  return BOOK_COLOURS[isBookColour(key) ? key : "moss"].hex;
+}
+
+/** Books that pages can be logged against. */
+export function isLoggable(book: Book): boolean {
+  return book.status === "reading" || book.status === "want" || book.status === "paused";
+}
+
+export function sessionsByBook(sessions: readonly Session[]): Map<string, Session[]> {
+  const groups = new Map<string, Session[]>();
+  for (const session of sessions) {
+    const group = groups.get(session.bookId);
+    if (group) group.push(session);
+    else groups.set(session.bookId, [session]);
+  }
+  return groups;
+}
+
+/** Most recently read first; books with no entries follow, newest first. */
+export function sortByRecentlyRead(
+  books: readonly Book[],
+  sessions: ReadonlyMap<string, readonly Session[]>,
+): Book[] {
+  return books
+    .map((book) => ({ book, latest: latestSession(sessions.get(book.id) ?? []) }))
+    .sort((a, b) => {
+      if (a.latest && b.latest) return compareSessions(b.latest, a.latest);
+      if (a.latest || b.latest) return a.latest ? -1 : 1;
+      return a.book.createdAt < b.book.createdAt ? 1 : -1;
+    })
+    .map(({ book }) => book);
+}
+
+function searchable(text: string): string {
+  return text.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
+}
+
+/** True when every word of the query appears in the title or author. */
+export function matchesSearch(book: Book, query: string): boolean {
+  const text = searchable(`${book.title} ${book.author ?? ""}`);
+  return searchable(query).split(/\s+/).every((word) => text.includes(word));
+}
+
+export function groupByStatus(
+  books: readonly Book[],
+  sessions: ReadonlyMap<string, readonly Session[]>,
+): { status: BookStatus; books: Book[] }[] {
+  const sorted = sortByRecentlyRead(books, sessions);
+  return BOOK_STATUSES.map((status) => {
+    const group = sorted.filter((book) => book.status === status);
+    if (status === "finished") {
+      group.sort((a, b) => (b.finishedOn ?? "").localeCompare(a.finishedOn ?? ""));
+    }
+    return { status, books: group };
+  }).filter((group) => group.books.length > 0);
+}

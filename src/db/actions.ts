@@ -1,0 +1,399 @@
+import { compact, createBackup, type BackupFile } from "../domain/backup";
+import { addDays, isLocalDate, toLocalDate } from "../domain/dates";
+import { planGoalChange } from "../domain/goals";
+import { isLoggable } from "../domain/books";
+import {
+  afterLogging,
+  afterPagesChanged,
+  checkEntryDate,
+  checkPageRange,
+  checkPages,
+  currentPage,
+  pagesFromNowOnPage,
+  sumPages,
+  withStartDate,
+  type Checked,
+} from "../domain/progress";
+import { earliestDate } from "../domain/reading";
+import {
+  DEFAULT_SETTINGS,
+  type Book,
+  type BookStatus,
+  type LocalDate,
+  type Rating,
+  type Session,
+  type Settings,
+} from "../domain/types";
+import { db, readAll } from "./db";
+import { UserError } from "./errors";
+import { requestPersistentStorage } from "./persistence";
+
+/** One record before and after a write. A missing side means it did not exist. */
+type Change =
+  | { table: "books"; before?: Book; after?: Book }
+  | { table: "sessions"; before?: Session; after?: Session };
+
+export interface Saved<T> {
+  value: T;
+  /** Puts every record back as it was, or fails without changing anything. */
+  undo: () => Promise<void>;
+}
+
+const now = () => new Date().toISOString();
+const today = () => toLocalDate(new Date());
+
+function newId(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+function unwrap<T>(checked: Checked<T>): T {
+  if (!checked.ok) throw new UserError(checked.error);
+  return checked.value;
+}
+
+function trimmed(text: string | undefined): string | undefined {
+  return text?.trim() || undefined;
+}
+
+/** Runs a write to books and entries in one transaction and returns a way to undo it. */
+async function save<T>(
+  plan: () => Promise<{ value: T; changes: Change[] }>,
+): Promise<Saved<T>> {
+  const { value, changes } = await db.transaction("rw", db.books, db.sessions, async () => {
+    const planned = await plan();
+    await apply(planned.changes);
+    return planned;
+  });
+  void requestPersistentStorage();
+  return {
+    value,
+    undo: () =>
+      db.transaction("rw", db.books, db.sessions, async () => {
+        for (const change of changes) {
+          const key = (change.after ?? change.before)?.id ?? "";
+          const current = await db[change.table].get(key);
+          if (current?.updatedAt !== change.after?.updatedAt) {
+            throw new UserError("Can’t undo: this has been changed since.");
+          }
+        }
+        await apply(
+          changes.map(
+            (change) => ({ table: change.table, before: change.after, after: change.before }) as Change,
+          ),
+        );
+      }),
+  };
+}
+
+async function apply(changes: readonly Change[]): Promise<void> {
+  const bookIds = new Set<string>();
+  for (const change of changes) {
+    if (change.table === "books") {
+      if (change.after) await db.books.put(compact(change.after));
+      else if (change.before) await db.books.delete(change.before.id);
+    } else {
+      if (change.after) await db.sessions.put(compact(change.after));
+      else if (change.before) await db.sessions.delete(change.before.id);
+      bookIds.add((change.after ?? change.before)?.bookId ?? "");
+    }
+  }
+  // Whatever the change, entries must belong to a book and fit inside it.
+  for (const bookId of bookIds) {
+    const book = await db.books.get(bookId);
+    const sessions = await sessionsOf(bookId);
+    if (sessions.length === 0) continue;
+    if (!book) throw new UserError("That book has been deleted.");
+    if (currentPage(book, sessions) > book.totalPages) {
+      throw new UserError("That would take the book past its last page.");
+    }
+  }
+}
+
+function sessionsOf(bookId: string): Promise<Session[]> {
+  return db.sessions.where("bookId").equals(bookId).toArray();
+}
+
+async function getBook(id: string): Promise<Book> {
+  const book = await db.books.get(id);
+  if (!book) throw new UserError("That book has been deleted.");
+  return book;
+}
+
+/** A change record for a book, or none when the rules left it as it was. */
+function bookChange(before: Book, after: Book): Change[] {
+  return before === after ? [] : [{ table: "books", before, after: { ...after, updatedAt: now() } }];
+}
+
+function editBook(id: string, edit: (book: Book) => Book | Promise<Book>): Promise<Saved<Book>> {
+  return save(async () => {
+    const before = await getBook(id);
+    const after = await edit(before);
+    return { value: after, changes: bookChange(before, after) };
+  });
+}
+
+// Books
+
+export interface BookDetails {
+  title: string;
+  author?: string;
+  totalPages: number | null;
+  startPage: number | null;
+  colour: string;
+  notes?: string;
+  startedOn?: LocalDate;
+  finishedOn?: LocalDate;
+}
+
+function checkDetails(details: BookDetails, sessions: readonly Session[], finished: boolean) {
+  const title = details.title.trim();
+  if (!title) throw new UserError("Enter a title.");
+  const { totalPages, startPage, startedOn } = details;
+  const errors = checkPageRange(totalPages, startPage, sumPages(sessions));
+  const error = errors.totalPages ?? errors.startPage;
+  if (error || totalPages === null || startPage === null) throw new UserError(error ?? "");
+  if (startedOn) {
+    unwrap(checkEntryDate(startedOn, addDays(today(), 1)));
+    const first = earliestDate(sessions);
+    if (first && startedOn > first) {
+      throw new UserError("The start date can’t be after the first entry for this book.");
+    }
+  }
+  return {
+    title,
+    author: trimmed(details.author),
+    totalPages,
+    startPage,
+    colour: details.colour,
+    notes: trimmed(details.notes),
+    startedOn,
+    finishedOn: finished ? checkFinishDate(details.finishedOn, startedOn) : undefined,
+  };
+}
+
+function checkFinishDate(finishedOn: LocalDate | undefined, startedOn: LocalDate | undefined): LocalDate {
+  if (!finishedOn || !isLocalDate(finishedOn)) throw new UserError("Enter the date you finished.");
+  if (finishedOn > today()) throw new UserError("The finish date can’t be in the future.");
+  if (startedOn && finishedOn < startedOn) {
+    throw new UserError("The finish date can’t be before the start date.");
+  }
+  return finishedOn;
+}
+
+export function addBook(details: BookDetails & { status: BookStatus }): Promise<Saved<Book>> {
+  return save(() => {
+    const createdAt = now();
+    const book: Book = {
+      id: newId(),
+      status: details.status,
+      ...checkDetails(details, [], details.status === "finished"),
+      createdAt,
+      updatedAt: createdAt,
+    };
+    return Promise.resolve({ value: book, changes: [{ table: "books", after: book }] });
+  });
+}
+
+export function updateBook(id: string, details: BookDetails): Promise<Saved<Book>> {
+  return editBook(id, async (book) => ({
+    ...book,
+    ...checkDetails(details, await sessionsOf(id), book.status === "finished"),
+  }));
+}
+
+/** Finishing needs a date, so it goes through `finishBook`. */
+export function setStatus(id: string, status: Exclude<BookStatus, "finished">): Promise<Saved<Book>> {
+  return editBook(id, (book) => ({ ...book, status, finishedOn: undefined }));
+}
+
+export function finishBook(id: string, finishedOn: LocalDate, rating?: Rating): Promise<Saved<Book>> {
+  return editBook(id, (book) => ({
+    ...book,
+    status: "finished",
+    finishedOn: checkFinishDate(finishedOn, book.startedOn),
+    rating,
+  }));
+}
+
+export function setRating(id: string, rating: Rating | undefined): Promise<Saved<Book>> {
+  return editBook(id, (book) => ({ ...book, rating }));
+}
+
+/** A fresh record of the same book. The first reading keeps its entries, rating and notes. */
+export function readAgain(id: string): Promise<Saved<Book>> {
+  return save(async () => {
+    const { title, author, totalPages, startPage, colour } = await getBook(id);
+    const createdAt = now();
+    const book: Book = {
+      id: newId(),
+      title,
+      author,
+      totalPages,
+      startPage,
+      colour,
+      status: "reading",
+      createdAt,
+      updatedAt: createdAt,
+    };
+    return { value: book, changes: [{ table: "books", after: book }] };
+  });
+}
+
+export function deleteBook(id: string): Promise<Saved<Book>> {
+  return save(async () => {
+    const book = await getBook(id);
+    const sessions = await sessionsOf(id);
+    return {
+      value: book,
+      changes: [
+        { table: "books", before: book },
+        ...sessions.map((session): Change => ({ table: "sessions", before: session })),
+      ],
+    };
+  });
+}
+
+// Entries
+
+export interface NewEntry {
+  bookId: string;
+  mode: "page" | "pages";
+  /** The page reached or the number of pages read, depending on `mode`. */
+  amount: number | null;
+  date: LocalDate;
+  note?: string;
+}
+
+export interface EntryResult {
+  book: Book;
+  session: Session;
+  /** This change took an unfinished book to its last page. */
+  reachedEnd: boolean;
+}
+
+export function addEntry(entry: NewEntry): Promise<Saved<EntryResult>> {
+  return save(async () => {
+    const book = await getBook(entry.bookId);
+    if (!isLoggable(book)) {
+      throw new UserError("Set this book to “Reading” before logging pages.");
+    }
+    const date = unwrap(checkEntryDate(entry.date, today()));
+    if (entry.mode === "page" && date !== today()) {
+      throw new UserError("For a past date, enter the number of pages read.");
+    }
+    const current = currentPage(book, await sessionsOf(book.id));
+    const pages = unwrap(
+      entry.mode === "page"
+        ? pagesFromNowOnPage(book, current, entry.amount)
+        : checkPages(book, current, entry.amount),
+    );
+    const createdAt = now();
+    const session: Session = {
+      id: newId(),
+      bookId: book.id,
+      date,
+      pages,
+      note: trimmed(entry.note),
+      createdAt,
+      updatedAt: createdAt,
+    };
+    const updated = afterLogging(book, date);
+    return {
+      value: { book: updated, session, reachedEnd: current + pages === book.totalPages },
+      changes: [{ table: "sessions", after: session }, ...bookChange(book, updated)],
+    };
+  });
+}
+
+export interface EntryEdit {
+  pages: number | null;
+  date: LocalDate;
+  note?: string;
+}
+
+export function updateEntry(id: string, edit: EntryEdit): Promise<Saved<EntryResult>> {
+  return save(async () => {
+    const before = await db.sessions.get(id);
+    if (!before) throw new UserError("That entry has been deleted.");
+    const book = await getBook(before.bookId);
+    const others = (await sessionsOf(book.id)).filter((session) => session.id !== id);
+    const pageBefore = currentPage(book, others);
+    const pages = unwrap(checkPages(book, pageBefore, edit.pages));
+    if (edit.date !== before.date) unwrap(checkEntryDate(edit.date, today()));
+    const session: Session = {
+      ...before,
+      pages,
+      date: edit.date,
+      note: trimmed(edit.note),
+      updatedAt: now(),
+    };
+    let updated = withStartDate(book, session.date);
+    if (pages !== before.pages) updated = afterPagesChanged(updated, pageBefore + pages);
+    const atEnd = pageBefore + pages === book.totalPages;
+    return {
+      value: {
+        book: updated,
+        session,
+        reachedEnd: atEnd && pages !== before.pages && updated.status !== "finished",
+      },
+      changes: [{ table: "sessions", before, after: session }, ...bookChange(book, updated)],
+    };
+  });
+}
+
+export function deleteEntry(id: string): Promise<Saved<Session>> {
+  return save(async () => {
+    const before = await db.sessions.get(id);
+    if (!before) throw new UserError("That entry has already been deleted.");
+    const book = await getBook(before.bookId);
+    const others = (await sessionsOf(book.id)).filter((session) => session.id !== id);
+    return {
+      value: before,
+      changes: [
+        { table: "sessions", before },
+        ...bookChange(book, afterPagesChanged(book, currentPage(book, others))),
+      ],
+    };
+  });
+}
+
+// Goals, settings and backup
+
+export async function setDailyGoal(pagesPerDay: number): Promise<void> {
+  await db.transaction("rw", db.goals, db.sessions, async () => {
+    const goals = await db.goals.toArray();
+    const first = await db.sessions.orderBy("date").first();
+    await db.goals.bulkPut(planGoalChange(goals, pagesPerDay, today(), first?.date));
+  });
+}
+
+export async function updateSettings(patch: Partial<Omit<Settings, "id">>): Promise<void> {
+  await db.transaction("rw", db.settings, async () => {
+    const current = (await db.settings.get("settings")) ?? DEFAULT_SETTINGS;
+    await db.settings.put(compact({ ...current, ...patch }));
+  });
+}
+
+export async function exportBackup(): Promise<BackupFile> {
+  return createBackup(await readAll(), now());
+}
+
+/** Replaces everything in one transaction, so a failure part-way changes nothing. */
+export async function importBackup({ data }: BackupFile): Promise<void> {
+  await db.transaction("rw", db.books, db.sessions, db.goals, db.settings, async () => {
+    await Promise.all([db.books.clear(), db.sessions.clear(), db.goals.clear(), db.settings.clear()]);
+    await db.books.bulkAdd(data.books);
+    await db.sessions.bulkAdd(data.sessions);
+    await db.goals.bulkAdd(data.goals);
+    await db.settings.add(data.settings);
+  });
+  void requestPersistentStorage();
+}
+
+export async function deleteAllData(): Promise<void> {
+  await db.transaction("rw", db.books, db.sessions, db.goals, db.settings, async () => {
+    await Promise.all([db.books.clear(), db.sessions.clear(), db.goals.clear(), db.settings.clear()]);
+    await db.addDefaults();
+  });
+}
