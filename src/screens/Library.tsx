@@ -13,7 +13,7 @@ import { Page } from "../ui/Page";
 import { useSheets } from "../ui/sheetContext";
 
 export function LibraryScreen() {
-  const { books, sessionsByBook } = useAppData();
+  const { books, sessionsByBook, settings } = useAppData();
   const { open } = useSheets();
   const [query, setQuery] = useState("");
   const found = books.filter((book) => matchesSearch(book, query));
@@ -29,6 +29,12 @@ export function LibraryScreen() {
           <PlusIcon className="size-5" />
           Add a book
         </button>
+
+        {settings.showPassages && (
+          <Link to="/passages" className="btn btn-secondary w-full">
+            Search quotes and thoughts
+          </Link>
+        )}
 
         {books.length === 0 ? (
           <p className="text-muted">Your books will appear here, grouped by status.</p>

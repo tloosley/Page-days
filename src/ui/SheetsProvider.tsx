@@ -4,6 +4,7 @@ import { DeleteBookSheet } from "./DeleteBookSheet";
 import { EntrySheet } from "./EntrySheet";
 import { FinishSheet } from "./FinishSheet";
 import { LogSheet } from "./LogSheet";
+import { PassageSheet } from "./PassageSheet";
 import { SheetsContext, type SheetRequest } from "./sheetContext";
 
 /** Shows one sheet at a time, over whichever screen asked for it. */
@@ -24,6 +25,8 @@ function CurrentSheet({ sheet }: { sheet: SheetRequest }) {
       return <LogSheet bookId={sheet.bookId} date={sheet.date} />;
     case "entry":
       return <EntrySheet session={sheet.session} />;
+    case "passage":
+      return <PassageSheet bookId={sheet.bookId} passage={sheet.passage} />;
     case "finish":
       return <FinishSheet book={sheet.book} notice={sheet.notice} />;
     case "add-book":

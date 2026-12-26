@@ -1,5 +1,6 @@
 import { useNavigate } from "react-router";
 import { deleteBook, setStatus } from "../db/actions";
+import { countPassages } from "../domain/passages";
 import { count } from "../domain/text";
 import type { Book } from "../domain/types";
 import { useBook } from "./AppData";
@@ -10,11 +11,17 @@ import { useToast } from "./Toast";
 import { useSave } from "./useSave";
 
 export function DeleteBookSheet({ book }: { book: Book }) {
-  const { sessions } = useBook(book.id);
+  const { sessions, passages } = useBook(book.id);
   const { close } = useSheets();
   const navigate = useNavigate();
   const toast = useToast();
   const { saving, error, run } = useSave();
+  // Named even when quotes and thoughts are turned off, because deleting takes them too.
+  const deleteLabel = new Intl.ListFormat("en-GB").format([
+    "Delete book",
+    ...(sessions.length > 0 ? [count(sessions.length, "session")] : []),
+    ...(passages.length > 0 ? [countPassages(passages.length)] : []),
+  ]);
   const canAbandon = book.status !== "abandoned";
 
   async function remove() {
@@ -37,9 +44,10 @@ export function DeleteBookSheet({ book }: { book: Book }) {
       <div className="space-y-4">
         <p>
           {sessions.length === 0
-            ? `${book.title} has no reading sessions, so only the book will be deleted.`
+            ? `${book.title} has no reading sessions${passages.length === 0 ? ", so only the book will be deleted" : ""}.`
             : `This deletes ${book.title} and its ${count(sessions.length, "reading session")}. Those pages will also go from your grid, streaks and stats.`}
         </p>
+        {passages.length > 0 && <p>Its {countPassages(passages.length)} will be deleted too.</p>}
         {canAbandon && (
           <p>If you’ve just stopped reading it, mark it as abandoned to keep your history.</p>
         )}
@@ -61,9 +69,7 @@ export function DeleteBookSheet({ book }: { book: Book }) {
             disabled={saving}
             onClick={() => void remove()}
           >
-            {sessions.length === 0
-              ? "Delete book"
-              : `Delete book and ${count(sessions.length, "session")}`}
+            {deleteLabel}
           </button>
           <button type="button" className="btn btn-secondary" onClick={close}>
             Cancel
