@@ -68,7 +68,7 @@ export interface EntryPlan {
   pages: number;
   /** The page the new entry's pages are counted from. */
   from: number;
-  /** The later entry that gives up these pages, and how many it keeps. */
+  /** The next entry, when pages move to or from it, and how many it is left with. */
   moved?: { session: Session; left: number };
 }
 
@@ -114,15 +114,72 @@ function planReachedPage(
     const pages = pagesFromNowOnPage(book, from, entered);
     return pages.ok ? { ok: true, value: { pages: pages.value, from } } : pages;
   }
-  const pages = entered - from;
-  const left = next.pages - pages;
-  if (left >= 1) return { ok: true, value: { pages, from, moved: { session: next, left } } };
-  const reached = from + next.pages;
+  return moveToOrFromNext(from, entered - from, next, 0);
+}
+
+/**
+ * Lets the next entry give up or take on pages, so that every later position stays the same.
+ * `released` is what the changed entry had before.
+ */
+function moveToOrFromNext(
+  from: number,
+  pages: number,
+  next: Session,
+  released: number,
+): Checked<EntryPlan> {
+  const available = next.pages + released;
+  const left = available - pages;
+  if (left >= 1) {
+    return { ok: true, value: { pages, from, moved: left === next.pages ? undefined : { session: next, left } } };
+  }
+  const reached = from + available;
   const nextEntry = `Your next entry reached page ${formatNumber(reached)} on ${formatDate(next.date)}`;
   return fail(
-    next.pages === 1
+    available === 1
       ? `${nextEntry} and is only 1 page, so there are no pages to move from it.`
       : `The highest page you can enter is ${formatNumber(reached - 1)}. ${nextEntry} and has to keep at least 1 page.`,
+  );
+}
+
+/** Works out what editing an entry would save, both for the preview and when saving. */
+export function planEdit(
+  book: PageRange,
+  sessions: readonly Session[],
+  changed: Session,
+  edit: { mode: EntryMode; amount: number | null; date: LocalDate },
+  today: LocalDate,
+): Checked<EntryPlan> {
+  if (edit.date !== changed.date) {
+    const date = checkEntryDate(edit.date, today);
+    if (!date.ok) return date;
+  }
+  const others = sessions.filter((session) => session.id !== changed.id).sort(compareSessions);
+  const place = { ...changed, date: edit.date };
+  const from = currentPage(book, others.filter((session) => compareSessions(session, place) < 0));
+  const { amount } = edit;
+  if (edit.mode === "pages") {
+    const pages = checkPages(book, currentPage(book, others), amount);
+    return pages.ok ? { ok: true, value: { pages: pages.value, from } } : pages;
+  }
+  if (amount === null) return fail("Enter a page number.");
+  if (amount > book.totalPages) return fail(`This book’s last page is ${formatNumber(book.totalPages)}.`);
+  if (amount <= from) {
+    return fail(`Enter a page after ${formatNumber(from)}, where this entry starts.`);
+  }
+  const next = others.find((session) => compareSessions(session, place) > 0);
+  return next
+    ? moveToOrFromNext(from, amount - from, next, changed.pages)
+    : { ok: true, value: { pages: amount - from, from } };
+}
+
+/** The page the book was on after each entry, by entry id. */
+export function pagesReached(
+  book: Pick<Book, "startPage">,
+  sessions: readonly Session[],
+): Map<string, number> {
+  let page = book.startPage;
+  return new Map(
+    [...sessions].sort(compareSessions).map((session) => [session.id, (page += session.pages)]),
   );
 }
 
@@ -222,5 +279,5 @@ export function latestSession(sessions: readonly Session[]): Session | undefined
 export function compareSessions(a: Session, b: Session): number {
   if (a.date !== b.date) return a.date < b.date ? -1 : 1;
   if (a.createdAt !== b.createdAt) return a.createdAt < b.createdAt ? -1 : 1;
-  return 0;
+  return a.id === b.id ? 0 : a.id < b.id ? -1 : 1;
 }

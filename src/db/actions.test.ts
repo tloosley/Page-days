@@ -13,6 +13,8 @@ import {
   importBackup,
   readAgain,
   setDailyGoal,
+  setBookGoal,
+  setRating,
   updateBook,
   updateEntry,
   updateSettings,
@@ -62,7 +64,7 @@ describe("logging", () => {
     const before = await readAll();
     const date = addDays(today, -3);
     const saved = await log(book.id, 70, date, "page");
-    expect(saved.value).toMatchObject({ session: { date, pages: 30 }, reachedEnd: false, movedFrom: { pages: 70 } });
+    expect(saved.value).toMatchObject({ session: { date, pages: 30 }, reachedEnd: false, moved: { pages: 70 } });
     const pages = (await db.sessions.orderBy("date").toArray()).map((session) => session.pages);
     expect(pages).toEqual([40, 30, 40]);
     expect(await db.books.get(book.id)).toMatchObject({ status: "reading", startedOn: date });
@@ -85,7 +87,7 @@ describe("logging", () => {
     await db.books.add(book);
     await db.sessions.add(later);
     const saved = await log(book.id, 5, yesterday);
-    expect(saved.value.movedFrom).toBeUndefined();
+    expect(saved.value.moved).toBeUndefined();
     expect(await db.sessions.get(later.id)).toEqual(later);
   });
 
@@ -94,7 +96,7 @@ describe("logging", () => {
     await db.books.add(book);
     const saved = await log(book.id, 5);
     await new Promise((resolve) => setTimeout(resolve, 5));
-    await updateEntry(saved.value.session.id, { pages: 9, date: today });
+    await updateEntry(saved.value.session.id, { mode: "pages", amount: 9, date: today });
     await expect(saved.undo()).rejects.toThrow("changed since");
     expect((await db.sessions.toArray()).map((session) => session.pages)).toEqual([9]);
   });
@@ -107,9 +109,9 @@ describe("logging", () => {
     const { id } = saved.value.session;
     await finishBook(book.id, today, 4);
 
-    await updateEntry(id, { pages: 50, date: today, note: "The end" });
+    await updateEntry(id, { mode: "pages", amount: 50, date: today, note: "The end" });
     expect((await db.books.get(book.id))?.status).toBe("finished");
-    const shortened = await updateEntry(id, { pages: 40, date: today });
+    const shortened = await updateEntry(id, { mode: "pages", amount: 40, date: today });
     const reopened = await db.books.get(book.id);
     expect(reopened?.status).toBe("reading");
     expect(reopened?.finishedOn).toBeUndefined();
@@ -118,6 +120,67 @@ describe("logging", () => {
     expect((await db.books.get(book.id))?.status).toBe("finished");
     await deleteEntry(id);
     expect((await db.books.get(book.id))?.status).toBe("reading");
+  });
+});
+
+describe("correcting the page an entry reached", () => {
+  async function addThree() {
+    const book = makeBook();
+    await db.books.add(book);
+    // Reached 50, then 214 by mistake, then 220.
+    const entries = [50, 164, 6].map((pages, index) =>
+      makeSession(addDays(today, index - 2), pages, { bookId: book.id }),
+    );
+    await db.sessions.bulkAdd(entries);
+    return entries.map((entry) => entry.id) as [string, string, string];
+  }
+  const pages = async () => (await db.sessions.orderBy("date").toArray()).map((session) => session.pages);
+
+  it("keeps later page numbers, by letting the next entry take the difference, and undoes both", async () => {
+    const [, middle] = await addThree();
+    const before = await readAll();
+    const saved = await updateEntry(middle, { mode: "page", amount: 124, date: yesterday });
+    expect(await pages()).toEqual([50, 74, 96]);
+    expect(saved.value).toMatchObject({ page: 220, reachedEnd: false, moved: { pages: 6 } });
+    await saved.undo();
+    expect(await readAll()).toEqual(before);
+  });
+
+  it("changes only the last entry when that is the one corrected", async () => {
+    const [, , last] = await addThree();
+    const saved = await updateEntry(last, { mode: "page", amount: 300, date: today });
+    expect(await pages()).toEqual([50, 164, 86]);
+    expect(saved.value).toMatchObject({ page: 300, reachedEnd: true });
+    expect(saved.value.moved).toBeUndefined();
+  });
+
+  it("refuses a page outside the entry's place, and saves nothing", async () => {
+    const [, middle] = await addThree();
+    const edit = (amount: number | null) => updateEntry(middle, { mode: "page", amount, date: yesterday });
+    await expect(edit(50)).rejects.toThrow("Enter a page after 50, where this entry starts.");
+    await expect(edit(220)).rejects.toThrow("highest page you can enter is 219");
+    await expect(edit(301)).rejects.toThrow("last page is 300");
+    await expect(edit(null)).rejects.toThrow("Enter a page number.");
+    expect(await pages()).toEqual([50, 164, 6]);
+  });
+});
+
+describe("half stars and yearly goals", () => {
+  it("come back from a backup unchanged", async () => {
+    const { value: book } = await addBook({ ...makeBook(), status: "reading" });
+    await setRating(book.id, 4.5);
+    await setBookGoal(24);
+    const before = await readAll();
+    expect(before.settings.bookGoals).toEqual([{ fromYear: Number(today.slice(0, 4)), books: 24 }]);
+    const file = await exportBackup();
+    const parsed = parseBackup(JSON.stringify(file), today);
+    if (!parsed.ok) throw new Error(parsed.errors.join("\n"));
+    await deleteAllData();
+    await importBackup(parsed.backup);
+    const settings = { ...before.settings, lastBackupAt: file.exportedAt };
+    expect(await readAll()).toEqual({ ...before, settings });
+    await setBookGoal(undefined);
+    expect((await readAll()).settings).not.toHaveProperty("bookGoals");
   });
 });
 
@@ -182,7 +245,7 @@ describe("backup", () => {
       makeSession(today, 12, { bookId: book.id, note: "On the train" }),
     ]);
     await setDailyGoal(40);
-    await updateSettings({ yearlyBookGoal: 12, theme: "dark" });
+    await updateSettings({ bookGoals: [{ fromYear: 2026, books: 12 }], theme: "dark" });
   });
 
   it("restores identical data after export, clear and import", async () => {
@@ -207,7 +270,7 @@ describe("backup", () => {
     const invalid = {
       "not JSON": "{",
       "another app's file": "[]",
-      "a newer version": JSON.stringify({ ...good, version: 3 }),
+      "a newer version": JSON.stringify({ ...good, version: 4 }),
       "missing books": change({ books: undefined }),
       "a fractional page count": change({ sessions: [{ ...first, pages: 1.5 }, ...others] }),
       "an impossible date": change({ sessions: [{ ...first, date: "2026-02-30" }, ...others] }),
@@ -217,6 +280,11 @@ describe("backup", () => {
       "a repeated entry": change({ sessions: [first, first] }),
       "an unknown status": change({ books: before.books.map((book) => ({ ...book, status: "lost" })) }),
       "missing settings": change({ settings: undefined }),
+      "a rating between halves": change({ books: before.books.map((book) => ({ ...book, rating: 4.2 })) }),
+      "a yearly goal without its year": change({ settings: { ...before.settings, bookGoals: [{ books: 12 }] } }),
+      "two goals for one year": change({
+        settings: { ...before.settings, bookGoals: [2026, 2026].map((fromYear) => ({ fromYear, books: 12 })) },
+      }),
     };
     for (const [name, text] of Object.entries(invalid)) {
       expect(parseBackup(text, today).ok, name).toBe(false);

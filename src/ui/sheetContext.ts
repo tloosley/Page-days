@@ -7,8 +7,9 @@ export type SheetRequest =
   | { kind: "entry"; session: Session }
   /** Edits `passage`, or adds one to the book. */
   | { kind: "passage"; bookId: string; passage?: Passage }
-  /** `notice` is what to show if the reader decides not to finish the book yet. */
-  | { kind: "finish"; book: Book; notice?: Notice }
+  /** After logging: the page the book is now on, and what to show if it isn't finished yet. */
+  | { kind: "finish"; book: Book; logged?: { page: number; notice: Notice } }
+  | { kind: "finished"; book: Book; notice: Notice }
   | { kind: "add-book" }
   | { kind: "edit-book"; book: Book }
   | { kind: "delete-book"; book: Book };

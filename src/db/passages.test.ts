@@ -56,8 +56,14 @@ describe("upgrading the database", () => {
     old.close();
 
     await db.open();
-    expect(db.verno).toBe(2);
-    expect(await readAll()).toEqual({ books: [book], sessions: [session], passages: [], goals, settings });
+    expect(db.verno).toBe(3);
+    expect(await readAll()).toEqual({
+      books: [book],
+      sessions: [session],
+      passages: [],
+      goals,
+      settings: { id: "settings", theme: "dark", bookGoals: [{ fromYear: 2026, books: 12 }] },
+    });
     await addPassage({ bookId: book.id, kind: "quote", text: "Kept" });
     expect(await db.passages.count()).toBe(1);
   });
@@ -195,16 +201,18 @@ describe("backups with quotes and thoughts", () => {
   it("imports a version 1 file in full, replacing what was there", async () => {
     await addBookWith({});
     await updateSettings({ showPassages: true });
-    const { data } = JSON.parse(VERSION_1_FILE) as { data: object };
+    const { data } = JSON.parse(VERSION_1_FILE) as { data: { settings: object } };
+    const settings: Record<string, unknown> = { ...data.settings, bookGoals: [{ fromYear: 2026, books: 12 }] };
+    delete settings.yearlyBookGoal;
     await importBackup(read(VERSION_1_FILE));
-    expect(await readAll()).toEqual({ ...data, passages: [] });
+    expect(await readAll()).toEqual({ ...data, passages: [], settings });
   });
 
   it("restores identical data after export, clear and import", async () => {
     await addBookWith({ page: 3, text: "One\n\n“Two” & <three>" }, { kind: "thought" });
     await updateSettings({ showPassages: true });
     const file = await exportBackup();
-    expect(file.version).toBe(2);
+    expect(file.version).toBe(3);
     await updateSettings({ lastBackupAt: file.exportedAt });
     const before = await readAll();
 
@@ -213,6 +221,17 @@ describe("backups with quotes and thoughts", () => {
     expect((await readAll()).settings.showPassages).toBeUndefined();
     await importBackup(read(JSON.stringify(file)));
     expect(await readAll()).toEqual(before);
+  });
+
+  it("imports a version 2 file, which has passages and one undated yearly goal", async () => {
+    await addBookWith({ page: 3 });
+    const file = await exportBackup();
+    const settings = { ...file.data.settings, yearlyBookGoal: 24, showPassages: true };
+    await importBackup(read(JSON.stringify({ ...file, version: 2, data: { ...file.data, settings } })));
+    const after = await readAll();
+    expect(after.passages).toEqual(file.data.passages);
+    expect(after.settings).toMatchObject({ showPassages: true, bookGoals: [{ fromYear: 2026, books: 24 }] });
+    expect(after.settings).not.toHaveProperty("yearlyBookGoal");
   });
 
   it("rejects other versions and invalid passages", async () => {
@@ -224,7 +243,7 @@ describe("backups with quotes and thoughts", () => {
     expect(parseBackup(JSON.stringify(good), today).ok).toBe(true);
     const invalid = {
       "version 0": { ...good, version: 0 },
-      "version 3": { ...good, version: 3 },
+      "version 4": { ...good, version: 4 },
       "version as text": { ...good, version: "2" },
       "no version": { ...good, version: undefined },
       "a missing list": change({ passages: undefined }),

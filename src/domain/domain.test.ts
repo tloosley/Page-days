@@ -1,7 +1,7 @@
 import { describe, expect, it, test } from "vitest";
 import { makeBook, makeSession } from "../test/factories";
 import { isBackupDue } from "./backup";
-import { BOOK_COLOURS, groupByStatus, matchesSearch, sessionsByBook } from "./books";
+import { BOOK_COLOURS, bookToLog, describeRating, groupByStatus, matchesSearch, sessionsByBook } from "./books";
 import {
   addDays,
   daysBetween,
@@ -13,7 +13,7 @@ import {
   toLocalDate,
   weekdayIndex,
 } from "./dates";
-import { goalOn, levelFor, planGoalChange } from "./goals";
+import { bookGoalFor, goalOn, levelFor, planBookGoalChange, planGoalChange } from "./goals";
 import { buildGrid } from "./grid";
 import {
   afterLogging,
@@ -24,6 +24,7 @@ import {
   currentPage,
   pageOn,
   pagesFromNowOnPage,
+  pagesReached,
   planEntry,
 } from "./progress";
 import {
@@ -324,6 +325,62 @@ describe("progress", () => {
   });
 });
 
+describe("yearly book goals", () => {
+  const goals = [{ fromYear: 2026, books: 24 }];
+
+  it("carries a goal into later years, but not earlier ones", () => {
+    expect([2025, 2026, 2027].map((year) => bookGoalFor(goals, year))).toEqual([undefined, 24, 24]);
+    expect(bookGoalFor(undefined, 2026)).toBeUndefined();
+  });
+
+  it("keeps past years when the goal changes or is cleared", () => {
+    const changed = planBookGoalChange(goals, 30, 2027);
+    expect([2026, 2027].map((year) => bookGoalFor(changed, year))).toEqual([24, 30]);
+    const cleared = planBookGoalChange(changed, undefined, 2027);
+    expect([2026, 2027, 2028].map((year) => bookGoalFor(cleared, year))).toEqual([24, undefined, undefined]);
+    expect(planBookGoalChange(cleared, 24, 2027)).toEqual(goals);
+    expect(planBookGoalChange(goals, undefined, 2026)).toBeUndefined();
+  });
+});
+
+describe("ratings", () => {
+  it("writes halves as fractions", () => {
+    expect([1, 4.5, 5].map((rating) => describeRating(rating as 1 | 4.5 | 5))).toEqual([
+      "1 out of 5",
+      "4½ out of 5",
+      "5 out of 5",
+    ]);
+  });
+});
+
+describe("the page after each entry", () => {
+  it("counts from the starting page in date order", () => {
+    const later = makeSession("2026-07-02", 5);
+    const first = makeSession("2026-07-01", 10);
+    const pages = pagesReached({ startPage: 100 }, [later, first]);
+    expect([first, later].map(({ id }) => pages.get(id))).toEqual([110, 115]);
+  });
+});
+
+describe("the book offered for logging", () => {
+  const read = (title: string, status: "reading" | "paused" | "want", ago: number, pages: number) => {
+    const book = makeBook({ title, status, totalPages: 100 });
+    return { book, sessions: [makeSession(addDays(TODAY, -ago), pages, { bookId: book.id })] };
+  };
+  const offered = (...list: ReturnType<typeof read>[]) =>
+    bookToLog(list.map(({ book }) => book), new Map(list.map(({ book, sessions }) => [book.id, sessions])))?.title;
+
+  it("skips a book on its last page, and prefers one being read", () => {
+    const done = read("Done", "reading", 0, 100);
+    const paused = read("Paused", "paused", 1, 10);
+    const reading = read("Reading", "reading", 5, 10);
+    expect(offered(done, paused, reading)).toBe("Reading");
+    expect(offered(done, paused)).toBe("Paused");
+    expect(offered(done)).toBe("Done");
+    expect(offered()).toBeUndefined();
+  });
+});
+
 describe("estimated finish", () => {
   const fullWindow = Array.from({ length: 14 }, (_, ago) => makeSession(addDays(TODAY, -ago), 15));
 
@@ -342,6 +399,14 @@ describe("estimated finish", () => {
     const book = makeBook({ totalPages: 100, startedOn: addDays(TODAY, -3) });
     // 40 pages in 4 days is 10 a day, leaving 60.
     expect(estimateFinish(book, [makeSession(addDays(TODAY, -3), 40)], TODAY)?.daysLeft).toBe(6);
+  });
+
+  it("ignores the days before the first entry of a book joined part-way through", () => {
+    const book = makeBook({ totalPages: 400, startPage: 200, startedOn: addDays(TODAY, -25) });
+    // 30 pages on the first day here, leaving 170.
+    expect(estimateFinish(book, [makeSession(TODAY, 30)], TODAY)?.daysLeft).toBe(6);
+    const undated = { ...book, startedOn: undefined };
+    expect(estimateFinish(undated, [makeSession(TODAY, 30)], TODAY)?.daysLeft).toBe(6);
   });
 
   it("has no estimate without recent pages", () => {
@@ -453,6 +518,9 @@ describe("books", () => {
     expect(matchesSearch(book, "miserables hugo")).toBe(true);
     expect(matchesSearch(book, "")).toBe(true);
     expect(matchesSearch(book, "austen")).toBe(false);
+    const quoted = makeBook({ title: "The “Genius”" });
+    expect(matchesSearch(quoted, '"genius"')).toBe(true);
+    expect(matchesSearch(makeBook({ title: 'The "Genius"' }), "“genius”")).toBe(true);
   });
 
   it("groups by status with the most recently read first", () => {

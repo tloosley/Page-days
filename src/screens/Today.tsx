@@ -111,7 +111,7 @@ function Reading() {
           <button
             type="button"
             className="btn btn-primary min-h-12 w-full"
-            onClick={() => open({ kind: "log", bookId: reading[0]?.id })}
+            onClick={() => open({ kind: "log" })}
           >
             <PlusIcon className="size-5" />
             Log reading

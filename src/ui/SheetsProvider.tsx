@@ -2,6 +2,7 @@ import { useMemo, useState, type ReactNode } from "react";
 import { BookSheet } from "./BookForm";
 import { DeleteBookSheet } from "./DeleteBookSheet";
 import { EntrySheet } from "./EntrySheet";
+import { FinishedSheet } from "./FinishedSheet";
 import { FinishSheet } from "./FinishSheet";
 import { LogSheet } from "./LogSheet";
 import { PassageSheet } from "./PassageSheet";
@@ -28,7 +29,9 @@ function CurrentSheet({ sheet }: { sheet: SheetRequest }) {
     case "passage":
       return <PassageSheet bookId={sheet.bookId} passage={sheet.passage} />;
     case "finish":
-      return <FinishSheet book={sheet.book} notice={sheet.notice} />;
+      return <FinishSheet book={sheet.book} logged={sheet.logged} />;
+    case "finished":
+      return <FinishedSheet book={sheet.book} notice={sheet.notice} />;
     case "add-book":
       return <BookSheet />;
     case "edit-book":

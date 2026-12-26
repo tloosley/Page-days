@@ -1,6 +1,6 @@
 import { compact, createBackup, type BackupFile } from "../domain/backup";
-import { addDays, formatDate, isLocalDate, toLocalDate } from "../domain/dates";
-import { planGoalChange } from "../domain/goals";
+import { addDays, dateParts, formatDate, isLocalDate, toLocalDate } from "../domain/dates";
+import { planBookGoalChange, planGoalChange } from "../domain/goals";
 import { isLoggable } from "../domain/books";
 import { checkPassagePage } from "../domain/passages";
 import {
@@ -8,14 +8,15 @@ import {
   afterLogging,
   checkEntryDate,
   checkPageRange,
-  checkPages,
   currentPage,
   earliestDate,
   latestSession,
+  planEdit,
   planEntry,
   sumPages,
   type Checked,
   type EntryMode,
+  type EntryPlan,
 } from "../domain/progress";
 import {
   DEFAULT_SETTINGS,
@@ -302,10 +303,12 @@ export interface NewEntry {
 export interface EntryResult {
   book: Book;
   session: Session;
+  /** The page the book is on now. */
+  page: number;
   /** This change took an unfinished book to its last page. */
   reachedEnd: boolean;
-  /** The later entry, as it was, that a new entry's pages were moved from. */
-  movedFrom?: Session;
+  /** The next entry, as it was before pages moved to or from it. */
+  moved?: Session;
 }
 
 export function addEntry(entry: NewEntry): Promise<Saved<EntryResult>> {
@@ -315,9 +318,8 @@ export function addEntry(entry: NewEntry): Promise<Saved<EntryResult>> {
       throw new UserError("Set this book to “Reading” before logging pages.");
     }
     const { date } = entry;
-    const { pages, from, moved } = unwrap(
-      planEntry(book, await sessionsOf(book.id), entry, today()),
-    );
+    const sessions = await sessionsOf(book.id);
+    const { pages, moved } = unwrap(planEntry(book, sessions, entry, today()));
     const createdAt = now();
     const session: Session = {
       id: newId(),
@@ -330,31 +332,28 @@ export function addEntry(entry: NewEntry): Promise<Saved<EntryResult>> {
     };
     const updated = afterLogging(book, date);
     const changes: Change[] = [{ table: "sessions", after: session }, ...bookChange(book, updated)];
-    if (moved) {
-      changes.push({
-        table: "sessions",
-        before: moved.session,
-        after: { ...moved.session, pages: moved.left, updatedAt: createdAt },
-      });
-    }
+    if (moved) changes.push(movePages(moved, createdAt));
+    // Moving pages leaves the book on the page it was, so that can't reach the end.
+    const page = currentPage(book, sessions) + (moved ? 0 : pages);
     return {
       value: {
         book: updated,
         session,
-        // Moving pages leaves the book's total as it was, so it can't reach the end.
-        reachedEnd: !moved && from + pages === book.totalPages,
-        movedFrom: moved?.session,
+        page,
+        reachedEnd: !moved && page === book.totalPages,
+        moved: moved?.session,
       },
       changes,
     };
   });
 }
 
-export interface EntryEdit {
-  pages: number | null;
-  date: LocalDate;
-  note?: string;
+function movePages(moved: NonNullable<EntryPlan["moved"]>, updatedAt: string): Change {
+  const { session, left } = moved;
+  return { table: "sessions", before: session, after: { ...session, pages: left, updatedAt } };
 }
+
+export type EntryEdit = Omit<NewEntry, "bookId">;
 
 export function updateEntry(id: string, edit: EntryEdit): Promise<Saved<EntryResult>> {
   return save(async () => {
@@ -362,34 +361,41 @@ export function updateEntry(id: string, edit: EntryEdit): Promise<Saved<EntryRes
     if (!before) throw new UserError("That entry has been deleted.");
     const book = await getBook(before.bookId);
     const all = await sessionsOf(book.id);
-    const others = all.filter((session) => session.id !== id);
-    const pageBefore = currentPage(book, others);
-    const pages = unwrap(checkPages(book, pageBefore, edit.pages));
-    if (edit.date !== before.date) unwrap(checkEntryDate(edit.date, today()));
+    const { pages, moved } = unwrap(planEdit(book, all, before, edit, today()));
+    const updatedAt = now();
     const session: Session = {
       ...before,
       pages,
       date: edit.date,
       note: trimmed(edit.note),
-      updatedAt: now(),
+      updatedAt,
     };
-    const updated = afterEntryChanged(book, before, all, [...others, session]);
-    const atEnd = pageBefore + pages === book.totalPages;
+    const changes: Change[] = [{ table: "sessions", before, after: session }];
+    if (moved) changes.push(movePages(moved, updatedAt));
+    const edited = all.map((other) => {
+      if (other.id === id) return session;
+      return other.id === moved?.session.id ? { ...other, pages: moved.left } : other;
+    });
+    const updated = afterEntryChanged(book, before, all, edited);
+    const page = currentPage(book, edited);
+    const wasAtEnd = currentPage(book, all) === book.totalPages;
     return {
       value: {
         book: updated,
         session,
-        reachedEnd: atEnd && pages !== before.pages && updated.status !== "finished",
+        page,
+        reachedEnd: page === book.totalPages && !wasAtEnd && updated.status !== "finished",
+        moved: moved?.session,
       },
-      changes: [{ table: "sessions", before, after: session }, ...bookChange(book, updated)],
+      changes: [...changes, ...bookChange(book, updated)],
     };
   });
 }
 
-/** What an edit or deletion did to the entry's book beyond its pages, for telling the reader. */
+/** What a change to an entry did to its book beyond its pages, for telling the reader. */
 export function describeBookEffect(before: Book | undefined, after: Book): string {
-  if (before?.status === "finished" && after.status === "reading") {
-    return ` ${after.title} is back in Reading.`;
+  if (before && before.status !== after.status && after.status === "reading") {
+    return ` ${after.title} is ${before.status === "want" ? "now" : "back"} in Reading.`;
   }
   if (before?.finishedOn && after.finishedOn && before.finishedOn !== after.finishedOn) {
     return ` ${after.title} now finishes on ${formatDate(after.finishedOn)}.`;
@@ -473,6 +479,14 @@ export async function setDailyGoal(pagesPerDay: number): Promise<void> {
     const goals = await db.goals.toArray();
     const first = await db.sessions.orderBy("date").first();
     await db.goals.bulkPut(planGoalChange(goals, pagesPerDay, today(), first?.date));
+  });
+}
+
+/** Sets this year's goal, which later years keep until it changes. Past years are left alone. */
+export async function setBookGoal(books: number | undefined): Promise<void> {
+  await db.transaction("rw", db.settings, async () => {
+    const goals = (await db.settings.get("settings"))?.bookGoals;
+    await updateSettings({ bookGoals: planBookGoalChange(goals, books, dateParts(today()).year) });
   });
 }
 

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link } from "react-router";
-import { groupByStatus, matchesSearch, STATUS_LABELS } from "../domain/books";
+import { describeRating, groupByStatus, matchesSearch, STATUS_LABELS } from "../domain/books";
 import { formatDate } from "../domain/dates";
 import { currentPage } from "../domain/progress";
 import { count, formatNumber } from "../domain/text";
@@ -75,7 +75,7 @@ function BookRow({ book }: { book: Book }) {
 
   function detail(): string {
     if (book.status === "finished" && book.finishedOn) {
-      const rating = book.rating ? ` · ${book.rating} out of 5` : "";
+      const rating = book.rating ? ` · ${describeRating(book.rating)}` : "";
       return `Finished ${formatDate(book.finishedOn)}${rating}`;
     }
     if (book.status === "want") return count(book.totalPages, "page");

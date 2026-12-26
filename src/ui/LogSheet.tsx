@@ -1,10 +1,17 @@
 import { useState, type FormEvent } from "react";
-import { addEntry } from "../db/actions";
-import { isLoggable, sortByRecentlyRead } from "../domain/books";
+import { addEntry, describeBookEffect } from "../db/actions";
+import { bookToLog, isLoggable, sortByRecentlyRead } from "../domain/books";
 import { addDays, formatDate, isSmallHours, toLocalDate } from "../domain/dates";
-import { checkEntryDate, currentPage, pageOn, planEntry, type EntryMode } from "../domain/progress";
+import {
+  checkEntryDate,
+  currentPage,
+  latestSession,
+  pageOn,
+  planEntry,
+  type EntryMode,
+} from "../domain/progress";
 import { count, formatNumber, parseWholeNumber } from "../domain/text";
-import type { LocalDate } from "../domain/types";
+import type { Book, LocalDate } from "../domain/types";
 import { useAppData } from "./AppData";
 import { DateInput, Field, FormError, NumberInput, Segmented, TextInput } from "./fields";
 import { Sheet } from "./Sheet";
@@ -19,12 +26,13 @@ export function LogSheet({ bookId, date: initialDate }: { bookId?: string; date?
   const { saving, error, run } = useSave();
 
   const choices = sortByRecentlyRead(books.filter(isLoggable), sessionsByBook);
-  const [chosenId, setChosenId] = useState(bookId ?? choices[0]?.id);
+  const [chosenId, setChosenId] = useState(() => bookId ?? bookToLog(books, sessionsByBook)?.id);
   const [mode, setMode] = useState<EntryMode>("page");
   const [openedAt] = useState(() => new Date());
   const [chosenDate, setDate] = useState(initialDate);
   const [amount, setAmount] = useState("");
   const [note, setNote] = useState("");
+  const [ticked, setTicked] = useState(false);
 
   const book = choices.find((choice) => choice.id === chosenId) ?? choices[0];
   const yesterday = addDays(today, -1);
@@ -48,6 +56,15 @@ export function LogSheet({ bookId, date: initialDate }: { bookId?: string; date?
   const reached = pageOn(book, sessions, date);
   const lastPage = formatNumber(book.totalPages);
   const entered = parseWholeNumber(amount);
+  const atEnd = current >= book.totalPages;
+  const isLatest = !sessions.some((session) => session.date > date);
+  const canFinish = isLatest && !atEnd;
+  const finished = ticked && canFinish;
+  // The entry to correct when the page typed is one the book has already passed.
+  const wrongEntry =
+    mode === "page" && entered !== null && entered <= reached && !atEnd
+      ? latestSession(sessions.filter((session) => session.date <= date))
+      : undefined;
   const plan = planEntry(book, sessions, { mode, amount: entered, date }, today);
 
   function hint(): string {
@@ -63,6 +80,19 @@ export function LogSheet({ bookId, date: initialDate }: { bookId?: string; date?
       : `That’s ${count(pages, "page")}, from page ${formatNumber(from)}.`;
   }
 
+  /** What the number would be at the last page. */
+  function allOf(book: Book, inMode: EntryMode): string {
+    return String(inMode === "page" ? book.totalPages : book.totalPages - current);
+  }
+
+  /** Finishing usually means the last page, so that is filled in unless a number was typed. */
+  function tick(book: Book, next: boolean) {
+    setDate(date);
+    setTicked(next);
+    if (next && amount === "") setAmount(allOf(book, mode));
+    if (!next && amount === allOf(book, mode)) setAmount("");
+  }
+
   /** From the first keystroke the date stays put, so midnight can’t move the typing to another day. */
   function typing(set: (text: string) => void) {
     return (text: string) => {
@@ -75,11 +105,14 @@ export function LogSheet({ bookId, date: initialDate }: { bookId?: string; date?
     event.preventDefault();
     const saved = await run(() => addEntry({ bookId: id, mode, amount: entered, date, note }));
     if (!saved) return;
-    const { book: updated, session, reachedEnd, movedFrom } = saved.value;
-    const moved = movedFrom ? `, moved from your entry on ${formatDate(movedFrom.date)}` : "";
-    const notice = { message: `Saved ${count(session.pages, "page")}${moved}.`, undo: saved.undo };
-    if (reachedEnd) {
-      open({ kind: "finish", book: updated, notice });
+    const { book: updated, session, page, reachedEnd, moved } = saved.value;
+    const source = moved ? `, moved from your entry on ${formatDate(moved.date)}` : "";
+    const notice = {
+      message: `Saved ${count(session.pages, "page")}${source}.${describeBookEffect(book, updated)}`,
+      undo: saved.undo,
+    };
+    if (reachedEnd || finished) {
+      open({ kind: "finish", book: updated, logged: { page, notice } });
     } else {
       close();
       toast(notice);
@@ -87,7 +120,7 @@ export function LogSheet({ bookId, date: initialDate }: { bookId?: string; date?
   }
 
   return (
-    <Sheet title="Log reading" onClose={close} dirty={amount !== "" || note !== ""}>
+    <Sheet title="Log reading" onClose={close} dirty={amount !== "" || note !== "" || ticked}>
       <form noValidate className="space-y-4" onSubmit={(event) => void submit(event, book.id)}>
         {choices.length > 1 ? (
           <Field label="Book">
@@ -99,6 +132,7 @@ export function LogSheet({ bookId, date: initialDate }: { bookId?: string; date?
                 onChange={(event) => {
                   setChosenId(event.target.value);
                   setAmount("");
+                  setTicked(false);
                 }}
               >
                 {choices.map((choice) => (
@@ -130,7 +164,7 @@ export function LogSheet({ bookId, date: initialDate }: { bookId?: string; date?
           value={mode}
           onChange={(next) => {
             setMode(next);
-            setAmount("");
+            setAmount(finished ? allOf(book, next) : "");
           }}
           options={[
             { value: "page", label: date === today ? "I’m now on page" : "I reached page" },
@@ -151,6 +185,27 @@ export function LogSheet({ bookId, date: initialDate }: { bookId?: string; date?
           )}
         </Field>
 
+        {canFinish && (
+          <label className="flex min-h-11 items-center gap-3">
+            <input
+              type="checkbox"
+              className="size-5 shrink-0 accent-accent"
+              checked={ticked}
+              onChange={(event) => tick(book, event.target.checked)}
+            />
+            I finished the book
+          </label>
+        )}
+        {atEnd && (
+          <button
+            type="button"
+            className="btn btn-secondary w-full"
+            onClick={() => open({ kind: "finish", book })}
+          >
+            Mark as finished
+          </button>
+        )}
+
         <Field label="Date" hint={date === today ? "Today" : undefined}>
           {(props) => <DateInput {...props} max={today} value={date} onChange={setDate} />}
         </Field>
@@ -159,10 +214,22 @@ export function LogSheet({ bookId, date: initialDate }: { bookId?: string; date?
           {(props) => <TextInput {...props} value={note} onChange={typing(setNote)} />}
         </Field>
 
-        <FormError message={error} />
-        <button type="submit" className="btn btn-primary w-full" disabled={saving}>
-          Save
-        </button>
+        {/* Pinned, so that Save and any problem stay above the phone's keyboard. */}
+        <div className="sticky bottom-0 -mx-1 -mb-4 space-y-2 bg-paper px-1 pt-2 pb-4">
+          <FormError message={error} />
+          {error && wrongEntry && (
+            <button
+              type="button"
+              className="btn btn-secondary w-full"
+              onClick={() => open({ kind: "entry", session: wrongEntry })}
+            >
+              Correct your last entry
+            </button>
+          )}
+          <button type="submit" className="btn btn-primary w-full" disabled={saving}>
+            Save
+          </button>
+        </div>
       </form>
     </Sheet>
   );

@@ -1,12 +1,14 @@
 import { useState } from "react";
 import { Link, Navigate, useParams } from "react-router";
-import { colourHex } from "../domain/books";
+import { describeRating } from "../domain/books";
 import { formatDate, monthName } from "../domain/dates";
+import { bookGoalFor } from "../domain/goals";
 import { count, formatNumber } from "../domain/text";
 import type { Book } from "../domain/types";
 import { lastMonth, pagesByMonth, parseYear, periodOf, summarise, yearRange, type YearRange } from "../domain/year";
 import { useAppData } from "../ui/AppData";
 import { BarChart } from "../ui/BarChart";
+import { Spine } from "../ui/bookParts";
 import { Field } from "../ui/fields";
 import { BackIcon, ForwardIcon } from "../ui/icons";
 import { Page } from "../ui/Page";
@@ -29,7 +31,7 @@ function YearDetails({ year, range }: { year: number; range: YearRange }) {
   const shown = month ? summarise(books, sessions, periodOf(year, month, today)) : wholeYear;
   const isCurrent = year === range.last;
   const isEmpty = wholeYear.pages === 0 && wholeYear.finished.length === 0;
-  const goal = isCurrent && !month ? settings.yearlyBookGoal : undefined;
+  const goal = month ? undefined : bookGoalFor(settings.bookGoals, year);
 
   return (
     <Page title={String(year)} back={{ to: "/stats", label: "Back to stats" }}>
@@ -158,11 +160,7 @@ function FinishedBooks({ period, books }: { period: string; books: readonly Book
         <>
           <div aria-hidden="true" className="mb-3 flex flex-wrap gap-1">
             {books.map((book) => (
-              <span
-                key={book.id}
-                className="h-14 w-4 rounded-sm border-l-4 border-black/25"
-                style={{ backgroundColor: colourHex(book.colour) }}
-              />
+              <Spine key={book.id} book={book} />
             ))}
           </div>
           <ol className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface">
@@ -189,7 +187,7 @@ function FinishedRow({ book }: { book: Book }) {
       {book.author && <p className="text-sm text-muted">{book.author}</p>}
       <p className="text-sm text-muted">
         {book.finishedOn && `Finished ${formatDate(book.finishedOn)}`}
-        {book.rating && ` · ${book.rating} out of 5`}
+        {book.rating && ` · ${describeRating(book.rating)}`}
       </p>
       {book.notes && <p className="mt-1 line-clamp-2 text-sm">{book.notes}</p>}
     </li>

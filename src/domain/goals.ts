@@ -1,4 +1,4 @@
-import { DEFAULT_PAGES_PER_DAY, type Goal, type LocalDate } from "./types";
+import { DEFAULT_PAGES_PER_DAY, type BookGoal, type Goal, type LocalDate } from "./types";
 import { addDays } from "./dates";
 
 export type Level = 0 | 1 | 2 | 3 | 4;
@@ -42,4 +42,29 @@ export function planGoalChange(
   if (hasEarlierGoal || !earliestEntry || earliestEntry >= today) return [next];
   const previous = goalOn(goals, addDays(today, -1));
   return [{ effectiveFrom: earliestEntry, pagesPerDay: previous }, next];
+}
+
+/** The number of books to finish in a year, if there was a goal. */
+export function bookGoalFor(goals: readonly BookGoal[] | undefined, year: number): number | undefined {
+  let inForce: BookGoal | undefined;
+  for (const goal of goals ?? []) {
+    if (goal.fromYear <= year && (!inForce || goal.fromYear > inForce.fromYear)) inForce = goal;
+  }
+  return inForce?.books ?? undefined;
+}
+
+/** The goals to save so that `books` applies from this year, leaving earlier years as they were. */
+export function planBookGoalChange(
+  goals: readonly BookGoal[] | undefined,
+  books: number | undefined,
+  year: number,
+): BookGoal[] | undefined {
+  const next = (goals ?? []).filter((goal) => goal.fromYear < year);
+  if (bookGoalFor(next, year) !== books) next.push({ fromYear: year, books: books ?? null });
+  return next.length > 0 ? next : undefined;
+}
+
+/** Earlier versions kept one goal without its year. The first of them came out in 2026. */
+export function fromUndatedBookGoal(books: number | undefined): BookGoal[] | undefined {
+  return books === undefined ? undefined : [{ fromYear: 2026, books }];
 }
