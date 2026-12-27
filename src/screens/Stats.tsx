@@ -8,6 +8,7 @@ import { useAppData } from "../ui/AppData";
 import { BarChart } from "../ui/BarChart";
 import { Bar } from "../ui/bookParts";
 import { ForwardIcon } from "../ui/icons";
+import { JourneyCard } from "../ui/JourneyCard";
 import { Page } from "../ui/Page";
 
 export function StatsScreen() {
@@ -59,6 +60,7 @@ export function StatsScreen() {
           </span>
           <ForwardIcon className="size-5 shrink-0 text-muted" />
         </Link>
+        <JourneyCard />
         <BarChart
           title={`Pages by weekday, ${year}`}
           bars={WEEKDAYS.map((label, index) => ({ label, value: stats.byWeekday[index] ?? 0 }))}
