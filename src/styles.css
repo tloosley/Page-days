@@ -44,6 +44,11 @@
   --shelf-edge: #413220;
   --shelf-back: #25201a;
   --level-0: #302c27;
+  /* Darker means more, as in light mode, but light enough to stand out from an empty day. */
+  --level-1: #d2e8cc;
+  --level-2: #a6d09f;
+  --level-3: #74ad74;
+  --level-4: #448a4e;
 }
 
 @theme inline {

@@ -13,6 +13,7 @@ import { EntryList } from "../ui/EntryList";
 import { Field, RatingInput } from "../ui/fields";
 import { PlusIcon } from "../ui/icons";
 import { Page } from "../ui/Page";
+import { PagesChart } from "../ui/PagesChart";
 import { PassageList } from "../ui/PassageList";
 import { useSheets } from "../ui/sheetContext";
 import { useToast } from "../ui/Toast";
@@ -25,7 +26,7 @@ export function BookScreen() {
 }
 
 function BookDetails({ book, sessions }: { book: Book; sessions: readonly Session[] }) {
-  const { books, settings } = useAppData();
+  const { books, settings, today } = useAppData();
   const { open } = useSheets();
   const toast = useToast();
   const [againId, setAgainId] = useState<string | null>(null);
@@ -143,6 +144,12 @@ function BookDetails({ book, sessions }: { book: Book; sessions: readonly Sessio
             Delete book
           </button>
         </div>
+
+        {history.length > 0 && (
+          <Section title="Pages per day">
+            <PagesChart sessions={sessions} until={book.status === "reading" ? today : undefined} />
+          </Section>
+        )}
 
         <Section title="Reading sessions">
           {history.length > 0 ? (

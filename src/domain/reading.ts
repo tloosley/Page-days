@@ -154,3 +154,20 @@ export function computeStats(
     byMonth,
   };
 }
+
+/**
+ * Pages on every day from the first entry to the last, or to `until` if that is later.
+ * Days with no reading are included, so that a graph shows the gaps.
+ */
+export function pagesPerDay(sessions: readonly Session[], until?: LocalDate): { date: LocalDate; pages: number }[] {
+  const totals = pagesByDate(sessions);
+  const dates = [...totals.keys()].sort();
+  const first = dates[0];
+  let last = dates.at(-1);
+  if (!first || !last) return [];
+  if (until && until > last) last = until;
+  return Array.from({ length: daysBetween(first, last) + 1 }, (_, index) => {
+    const date = addDays(first, index);
+    return { date, pages: totals.get(date) ?? 0 };
+  });
+}

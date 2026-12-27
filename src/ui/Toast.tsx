@@ -1,4 +1,4 @@
-import { createContext, use, useCallback, useEffect, useState, type ReactNode } from "react";
+import { createContext, use, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { describeError } from "../db/errors";
 import { CloseIcon } from "./icons";
 import { recoverFocus } from "./focus";
@@ -23,6 +23,7 @@ export function useToast(): Show {
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [notice, setNotice] = useState<(Notice & { id: number }) | null>(null);
   const [held, setHeld] = useState(false);
+  const undoing = useRef(false);
 
   const show = useCallback<Show>((next) => {
     setHeld(false);
@@ -43,12 +44,16 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   }
 
   async function undo(action: () => Promise<void>) {
+    // A second tap would be refused, and report that an undo which worked had failed.
+    if (undoing.current) return;
+    undoing.current = true;
     try {
       await action();
       show({ message: "Undone." });
     } catch (error) {
       show({ message: describeError(error) });
     }
+    undoing.current = false;
     recoverFocus();
   }
 
