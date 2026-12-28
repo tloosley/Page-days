@@ -46,7 +46,7 @@ export function FinishSheet({
   }
 
   return (
-    <Sheet title="Mark as finished?" onClose={dismiss}>
+    <Sheet title="Mark as finished?" onClose={dismiss} dirty={chosenDate !== null || rating !== book.rating}>
       <form noValidate className="space-y-4" onSubmit={(event) => void submit(event)}>
         <p>
           {page >= book.totalPages

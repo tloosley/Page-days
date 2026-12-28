@@ -330,7 +330,7 @@ export function addEntry(entry: NewEntry): Promise<Saved<EntryResult>> {
       createdAt,
       updatedAt: createdAt,
     };
-    const updated = afterLogging(book, date);
+    const updated = afterLogging(book, date, sessions);
     const changes: Change[] = [{ table: "sessions", after: session }, ...bookChange(book, updated)];
     if (moved) changes.push(movePages(moved, createdAt));
     // Moving pages leaves the book on the page it was, so that can't reach the end.

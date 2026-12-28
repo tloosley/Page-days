@@ -53,7 +53,8 @@ const Square = memo(function Square({
       aria-current={isToday ? "date" : undefined}
       aria-label={`${formatLongDate(date)}, ${count(pages, "page")}`}
       className={`size-4 rounded-[3px] ${LEVEL_CLASSES[level]} ${
-        isToday ? "inset-ring-2 inset-ring-ink" : ""
+        // Two tones, so that one of them shows on any shade.
+        isToday ? "shadow-[inset_0_0_0_2px_var(--ink),inset_0_0_0_3px_var(--paper)]" : ""
       } ${selected ? "ring-2 ring-ink ring-offset-1 ring-offset-paper" : ""} focus-visible:outline-offset-3`}
     />
   );

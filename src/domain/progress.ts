@@ -218,14 +218,16 @@ export function checkPageRange(
 }
 
 /** The book as it should be once an entry with this date exists. */
-export function withStartDate(book: Book, entryDate: LocalDate): Book {
+export function withStartDate(book: Book, entryDate: LocalDate, earlier: readonly Session[] = []): Book {
   if (book.startedOn && book.startedOn <= entryDate) return book;
-  return { ...book, startedOn: entryDate };
+  // A cleared start date must not land after entries the book already has.
+  const first = book.startedOn ? undefined : earliestDate(earlier);
+  return { ...book, startedOn: first && first < entryDate ? first : entryDate };
 }
 
 /** Logging against a book that is not being read starts, or resumes, it. */
-export function afterLogging(book: Book, entryDate: LocalDate): Book {
-  const started = withStartDate(book, entryDate);
+export function afterLogging(book: Book, entryDate: LocalDate, earlier: readonly Session[] = []): Book {
+  const started = withStartDate(book, entryDate, earlier);
   return started.status === "want" || started.status === "paused"
     ? { ...started, status: "reading" }
     : started;
