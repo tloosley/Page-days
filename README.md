@@ -115,7 +115,8 @@ Where the specification left a gap, the app does the following.
 - Today shows up to 3 books you are reading, the most recently read first, and links to the rest.
 - Beside the streak, Today shows how many of the last 28 days you read on, or since your first entry if that is sooner. It appears after 3 days, and today counts only once it has pages.
 - The reading journey on Stats counts every page ever logged. A page is a mile until you choose another length, and the paper page is 19.8 cm, the height of a standard British paperback. A comparison says "about the same as" within 5%. Distances between cities are straight lines between their centres.
-- A book's page graphs its pages on each day from the first entry to the last, or to today while it is being read.
+- A book's page graphs its reading on each day from the first entry to the last, or to today while it is being read. It shows either pages or the share of the book's total pages read that day, and adds up a day's entries.
+- Stats opens with four headline figures. The rest are behind "Show more stats", which is closed each time you arrive.
 - Both bar charts on Stats cover the current calendar year.
 - The bars are horizontal, so that every value fits beside its bar at 320 px.
 - In the grid, today has an outline inside its square and the selected day has one outside. Home and End jump to the oldest and newest day.

@@ -24,9 +24,13 @@ describe("a book's graph of pages per day", () => {
     await db.sessions.add(makeSession(addDays(today, -2), 7, { bookId: book.id }));
     window.location.hash = `#/books/${book.id}`;
     render(<App />);
-    const graph = within(await screen.findByRole("group", { name: /^Graph of pages/ }));
+    const graph = within(await screen.findByRole("group", { name: /^Graph of reading/ }));
     expect(graph.getByText(`${formatDate(addDays(today, -2))}: 7 pages`)).toBeInTheDocument();
     expect(screen.getByText("Read on 1 of 3 days. Best day: 7 pages.")).toBeVisible();
+
+    await userEvent.click(screen.getByRole("radio", { name: "% of book" }));
+    expect(graph.getByText(`${formatDate(addDays(today, -2))}: 2.3% of the book`)).toBeInTheDocument();
+    expect(graph.getByText("2.3%")).toBeInTheDocument();
   });
 });
 
