@@ -186,17 +186,20 @@ export function computeRecords(books: readonly Book[], sessions: readonly Sessio
 
 /**
  * Pages on every day from the first entry to the last, or to `until` if that is later.
- * Days with no reading are included, so that a graph shows the gaps.
+ * Days with no reading are included, so that a graph shows the gaps. `total` runs up to that day.
  */
-export function pagesPerDay(sessions: readonly Session[], until?: LocalDate): { date: LocalDate; pages: number }[] {
+export function pagesPerDay(sessions: readonly Session[], until?: LocalDate): { date: LocalDate; pages: number; total: number }[] {
   const totals = pagesByDate(sessions);
   const dates = [...totals.keys()].sort();
   const first = dates[0];
   let last = dates.at(-1);
   if (!first || !last) return [];
   if (until && until > last) last = until;
+  let total = 0;
   return Array.from({ length: daysBetween(first, last) + 1 }, (_, index) => {
     const date = addDays(first, index);
-    return { date, pages: totals.get(date) ?? 0 };
+    const pages = totals.get(date) ?? 0;
+    total += pages;
+    return { date, pages, total };
   });
 }
