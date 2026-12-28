@@ -12,8 +12,8 @@ import { Spine } from "../ui/bookParts";
 import { Field } from "../ui/fields";
 import { BackIcon, ForwardIcon } from "../ui/icons";
 import { Page } from "../ui/Page";
+import { Stat } from "../ui/Stat";
 import { YearGrid } from "../ui/YearGrid";
-import { Stat } from "./Stats";
 
 export function YearScreen() {
   const { books, sessions, today } = useAppData();

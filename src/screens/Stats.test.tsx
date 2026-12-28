@@ -10,6 +10,38 @@ import { makeBook, makeSession } from "../test/factories";
 
 const today = toLocalDate(new Date());
 
+describe("more stats", () => {
+  it("opens and closes, leaving the journey in view", async () => {
+    const book = makeBook({ title: "Emma", status: "finished", finishedOn: today, rating: 4.5 });
+    const other = makeBook({ title: "Dune", totalPages: 900, rating: 3 });
+    await db.books.bulkAdd([book, other]);
+    await db.sessions.bulkAdd([
+      makeSession("2025-03-01", 40, { bookId: book.id }),
+      makeSession("2025-03-01", 10, { bookId: other.id }),
+      makeSession(today, 25, { bookId: other.id }),
+    ]);
+    window.location.hash = "#/stats";
+    const user = userEvent.setup();
+    render(<App />);
+    const more = await screen.findByRole("button", { name: "Show more stats" });
+    expect(more).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByText("Best day")).toBeNull();
+
+    await user.click(more);
+    const figure = (label: string) => screen.getByText(label).nextSibling;
+    expect(figure("All time")).toHaveTextContent("75pages");
+    expect(figure("Days read")).toHaveTextContent("2days in all");
+    expect(figure("Best day")).toHaveTextContent("50pages, 1 Mar 2025");
+    expect(figure("Average reading day")).toHaveTextContent("37.5pages");
+    expect(figure("Longest book finished")).toHaveTextContent("300pages, Emma");
+    expect(figure("Average rating")).toHaveTextContent("3.8out of 5, from 2 books");
+
+    await user.click(screen.getByRole("button", { name: "Show fewer stats" }));
+    expect(screen.queryByText("Best day")).toBeNull();
+    expect(screen.getByRole("region", { name: "Your reading journey" })).toBeVisible();
+  });
+});
+
 describe("the reading journey on Stats", () => {
   it("shows the distance, changes the length of a page, and keeps the choice in backups", async () => {
     const book = makeBook();

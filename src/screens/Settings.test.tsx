@@ -143,6 +143,7 @@ describe("stats", () => {
   it("shows totals and labelled charts", async () => {
     window.location.hash = "#/stats";
     render(<App />);
+    await userEvent.click(await screen.findByRole("button", { name: "Show more stats" }));
     const chart = within(await screen.findByRole("region", { name: /^Pages by weekday/ }));
     expect(chart.getAllByRole("listitem")).toHaveLength(7);
     expect(screen.getByText("Longest streak").nextSibling).toHaveTextContent("1day");

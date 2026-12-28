@@ -146,8 +146,8 @@ function BookDetails({ book, sessions }: { book: Book; sessions: readonly Sessio
         </div>
 
         {history.length > 0 && (
-          <Section title="Pages per day">
-            <PagesChart sessions={sessions} until={book.status === "reading" ? today : undefined} />
+          <Section title="Reading over time">
+            <PagesChart book={book} sessions={sessions} until={book.status === "reading" ? today : undefined} />
           </Section>
         )}
 

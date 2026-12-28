@@ -155,19 +155,51 @@ export function computeStats(
   };
 }
 
+/** Figures over all the reading ever logged. */
+export interface Records {
+  pages: number;
+  daysRead: number;
+  /** The day with the most pages, or the first of them. */
+  bestDay?: { date: LocalDate; pages: number };
+  longestBook?: Book;
+  averageRating?: { stars: number; books: number };
+}
+
+export function computeRecords(books: readonly Book[], sessions: readonly Session[], today: LocalDate): Records {
+  const days = [...pagesByDate(sessions)]
+    .map(([date, pages]) => ({ date, pages }))
+    .filter(({ date }) => date <= today)
+    .sort((a, b) => b.pages - a.pages || a.date.localeCompare(b.date));
+  const ratings = books.flatMap(({ rating }) => rating ?? []);
+  return {
+    pages: days.reduce((sum, { pages }) => sum + pages, 0),
+    daysRead: days.length,
+    bestDay: days[0],
+    longestBook: books
+      .filter(({ status }) => status === "finished")
+      .reduce<Book | undefined>((best, book) => (best && best.totalPages >= book.totalPages ? best : book), undefined),
+    averageRating: ratings.length
+      ? { stars: ratings.reduce<number>((sum, rating) => sum + rating, 0) / ratings.length, books: ratings.length }
+      : undefined,
+  };
+}
+
 /**
  * Pages on every day from the first entry to the last, or to `until` if that is later.
- * Days with no reading are included, so that a graph shows the gaps.
+ * Days with no reading are included, so that a graph shows the gaps. `total` runs up to that day.
  */
-export function pagesPerDay(sessions: readonly Session[], until?: LocalDate): { date: LocalDate; pages: number }[] {
+export function pagesPerDay(sessions: readonly Session[], until?: LocalDate): { date: LocalDate; pages: number; total: number }[] {
   const totals = pagesByDate(sessions);
   const dates = [...totals.keys()].sort();
   const first = dates[0];
   let last = dates.at(-1);
   if (!first || !last) return [];
   if (until && until > last) last = until;
+  let total = 0;
   return Array.from({ length: daysBetween(first, last) + 1 }, (_, index) => {
     const date = addDays(first, index);
-    return { date, pages: totals.get(date) ?? 0 };
+    const pages = totals.get(date) ?? 0;
+    total += pages;
+    return { date, pages, total };
   });
 }
