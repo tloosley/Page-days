@@ -22,6 +22,11 @@ async function choose(user: ReturnType<typeof userEvent.setup>, text: string) {
 }
 
 describe("settings", () => {
+  it("shows which version this is", async () => {
+    render(<App />);
+    expect(await screen.findByText(/^Version \d{4}\.\d{2}\.\d{2} \([0-9a-f]{7,}\)$/)).toBeVisible();
+  });
+
   it("applies a new daily goal from today without recolouring yesterday", async () => {
     const user = userEvent.setup();
     render(<App />);
@@ -136,6 +141,21 @@ describe("exporting on an iPhone", () => {
     await user.click(await screen.findByRole("button", { name: "It’s saved" }));
     await screen.findByText("Backup exported.");
     expect(await lastBackup()).toBeDefined();
+  });
+});
+
+describe("exporting to a spreadsheet", () => {
+  it("saves the reading log without counting it as a backup", async () => {
+    let saved: Blob | undefined;
+    Object.assign(URL, { createObjectURL: (file: Blob) => ((saved = file), "blob:log"), revokeObjectURL: () => undefined });
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
+    render(<App />);
+    await userEvent.click(await screen.findByRole("button", { name: "Export reading log" }));
+    expect(await screen.findByText("Reading log exported.")).toBeVisible();
+    expect(saved).toMatchObject({ name: `page-days-reading-log-${today}.csv`, type: "text/csv" });
+    expect(await saved?.text()).toContain(`${addDays(today, -1)},Emma,`);
+    expect((await readAll()).settings.lastBackupAt).toBeUndefined();
+    click.mockRestore();
   });
 });
 

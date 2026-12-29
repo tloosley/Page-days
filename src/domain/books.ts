@@ -99,9 +99,57 @@ export function matchesSearch(book: Book, query: string): boolean {
   return matchesText(`${book.title} ${book.author ?? ""}`, query);
 }
 
+export const BOOK_SORTS = {
+  recent: "Recent",
+  oldest: "Oldest",
+  rating: "Top rated",
+  title: "Title",
+  author: "Author",
+} as const;
+export type BookSort = keyof typeof BOOK_SORTS;
+
+export const BOOK_FILTERS = {
+  all: { label: "All books", minimum: 0 },
+  four: { label: "4+ stars", minimum: 4 },
+  five: { label: "5 stars", minimum: 5 },
+} as const;
+export type BookFilter = keyof typeof BOOK_FILTERS;
+
+export function matchesFilter(book: Book, filter: BookFilter): boolean {
+  return (book.rating ?? 0) >= BOOK_FILTERS[filter].minimum;
+}
+
+const compareText = new Intl.Collator("en-GB", { sensitivity: "base", numeric: true }).compare;
+const titleKey = (book: Book) => book.title.trim().replace(/^(the|an|a)\s+(?=\S)/i, "");
+const surname = (book: Book) => book.author?.trim().split(/\s+/).at(-1) ?? "";
+
+/** Reorders books that are already in order of most recent, which settles any ties. */
+function sortBooks(recent: Book[], sort: BookSort): Book[] {
+  const byTitle = (a: Book, b: Book) => compareText(titleKey(a), titleKey(b));
+  switch (sort) {
+    case "recent":
+      return recent;
+    case "oldest":
+      return recent.toReversed();
+    case "rating":
+      return recent.toSorted((a, b) => (b.rating ?? 0) - (a.rating ?? 0));
+    case "title":
+      return recent.toSorted(byTitle);
+    case "author":
+      return recent.toSorted(
+        (a, b) =>
+          Number(!a.author) - Number(!b.author) ||
+          compareText(surname(a), surname(b)) ||
+          compareText(a.author ?? "", b.author ?? "") ||
+          byTitle(a, b),
+      );
+  }
+}
+
 export function groupByStatus(
   books: readonly Book[],
   sessions: ReadonlyMap<string, readonly Session[]>,
+  sort: BookSort = "recent",
 ): { status: BookStatus; books: Book[] }[] {
   const sorted = sortByRecentlyRead(books, sessions);
   return BOOK_STATUSES.map((status) => {
@@ -109,6 +157,6 @@ export function groupByStatus(
     if (status === "finished") {
       group.sort((a, b) => (b.finishedOn ?? "").localeCompare(a.finishedOn ?? ""));
     }
-    return { status, books: group };
+    return { status, books: sortBooks(group, sort) };
   }).filter((group) => group.books.length > 0);
 }

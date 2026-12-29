@@ -120,6 +120,8 @@ Where the specification left a gap, the app does the following.
 - Both bar charts on Stats cover the current calendar year.
 - The bars are horizontal, so that every value fits beside its bar at 320 px.
 - In the grid, today has an outline inside its square and the selected day has one outside. Home and End jump to the oldest and newest day.
+- Library sorts within each status. "Recent" goes by the last entry, or by finish date for finished books. Titles ignore a leading "The", "A" or "An". Authors go by the last word of their name, and books with no author come last. The sort and the rating filter are remembered on the device.
+- The version at the bottom of Settings is the date and short ID of the commit the app was built from.
 - Dismissing the backup reminder hides it for 7 days. Dismissing the install instructions hides them for good on that device. These choices, and a copy of the theme that avoids a flash on opening, are in `localStorage`, not in the database or backups.
 - Install instructions appear only on iOS and Android.
 
@@ -128,6 +130,7 @@ Where the specification left a gap, the app does the following.
 - Imported dates can be up to one day ahead, because a backup may come from a time zone further east.
 - Backup files are now version 3, which added half stars and yearly goals with their year. The app still reads versions 1 and 2. An older copy of the app can't read version 3, so update it before importing.
 - The length of a page in the reading journey is in backups. Version 3 copies of the app that don't know it ignore it, so the version stays the same.
+- The spreadsheet export is a CSV file with a row for each entry. It leaves out books with no entries, can't be imported, and doesn't count as a backup. Text that a spreadsheet would run as a formula gets a space in front.
 - The exported file records its own export time as the last backup, so importing it restores that date.
 
 **Tooling**

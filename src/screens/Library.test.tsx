@@ -48,6 +48,44 @@ describe("the library", () => {
   });
 });
 
+describe("sorting and filtering the library", () => {
+  it("orders the shelf, shows only well-rated books, and remembers both", async () => {
+    const finished = (title: string, author: string, day: string, rating?: 3 | 4.5 | 5) =>
+      makeBook({ title, author, status: "finished", finishedOn: `2026-03-${day}`, rating });
+    await db.books.bulkAdd([
+      finished("The Waves", "Virginia Woolf", "01", 5),
+      finished("Emma", "Jane Austen", "02", 3),
+      finished("Persuasion", "Jane Austen", "03"),
+      finished("Dune", "Frank Herbert", "04", 4.5),
+    ]);
+    window.location.hash = "#/library";
+    const user = userEvent.setup();
+    const view = render(<App />);
+    const order = () =>
+      within(screen.getByRole("region", { name: /^Finished/ }))
+        .getAllByRole("link")
+        .map((link) => /Waves|Emma|Persuasion|Dune/.exec(link.textContent)?.[0]);
+    const sort = await screen.findByLabelText("Sort by");
+    expect(order()).toEqual(["Dune", "Persuasion", "Emma", "Waves"]);
+    await user.selectOptions(sort, "Oldest");
+    expect(order()).toEqual(["Waves", "Emma", "Persuasion", "Dune"]);
+    await user.selectOptions(sort, "Top rated");
+    expect(order()).toEqual(["Waves", "Dune", "Emma", "Persuasion"]);
+    await user.selectOptions(sort, "Title");
+    expect(order()).toEqual(["Dune", "Emma", "Persuasion", "Waves"]);
+    await user.selectOptions(sort, "Author");
+    expect(order()).toEqual(["Emma", "Persuasion", "Dune", "Waves"]);
+    await user.selectOptions(screen.getByLabelText("Show"), "4+ stars");
+    expect(order()).toEqual(["Dune", "Waves"]);
+    expect(screen.getByText("Showing 2 of 4 books.")).toBeVisible();
+
+    view.unmount();
+    render(<App />);
+    expect(await screen.findByLabelText("Sort by")).toHaveValue("author");
+    expect(order()).toEqual(["Dune", "Waves"]);
+  });
+});
+
 describe("a book's page", () => {
   async function openBook(fields = {}) {
     const book = makeBook({ title: "Emma", ...fields });

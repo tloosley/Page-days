@@ -4,7 +4,12 @@
  */
 const PREFIX = "page-days:";
 
-export type DeviceKey = "theme" | "install-dismissed" | "backup-reminder-dismissed-on";
+export type DeviceKey =
+  | "theme"
+  | "install-dismissed"
+  | "backup-reminder-dismissed-on"
+  | "library-sort"
+  | "library-show";
 
 export function readDeviceState(key: DeviceKey): string | null {
   try {
