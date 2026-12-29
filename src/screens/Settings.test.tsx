@@ -22,6 +22,11 @@ async function choose(user: ReturnType<typeof userEvent.setup>, text: string) {
 }
 
 describe("settings", () => {
+  it("shows which version this is", async () => {
+    render(<App />);
+    expect(await screen.findByText(/^Version \d{4}\.\d{2}\.\d{2} \([0-9a-f]{7,}\)$/)).toBeVisible();
+  });
+
   it("applies a new daily goal from today without recolouring yesterday", async () => {
     const user = userEvent.setup();
     render(<App />);

@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { VitePWA } from "vite-plugin-pwa";
@@ -16,8 +17,19 @@ function basePath(): string {
 
 const base = basePath();
 
+/** The date and short ID of the commit being built, so that it changes with every release. */
+function appVersion(): string {
+  try {
+    const args = ["log", "-1", "--date=format:%Y.%m.%d", "--format=%cd (%h)"];
+    return execFileSync("git", args, { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+  } catch {
+    return "unknown"; // Built from a copy without its Git history.
+  }
+}
+
 export default defineConfig({
   base,
+  define: { __APP_VERSION__: JSON.stringify(appVersion()) },
   plugins: [
     react(),
     tailwindcss(),

@@ -36,6 +36,7 @@ export function SettingsScreen() {
         <Spreadsheet />
         <Updates />
         <DeleteEverything />
+        <p className="text-center text-sm text-muted">Version {__APP_VERSION__}</p>
       </div>
     </Page>
   );
