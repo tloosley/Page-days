@@ -36,9 +36,23 @@ export function SettingsScreen() {
         <Spreadsheet />
         <Updates />
         <DeleteEverything />
-        <p className="text-center text-sm text-muted">Version {__APP_VERSION__}</p>
+        <About />
       </div>
     </Page>
+  );
+}
+
+function About() {
+  return (
+    <footer className="flex flex-col items-center gap-1 pt-2 text-center text-sm text-muted">
+      <img src={`${import.meta.env.BASE_URL}favicon.svg`} alt="" width={48} height={48} className="rounded-xl border border-line" />
+      <p className="font-semibold text-ink">Page Days</p>
+      <p>
+        v{__APP_VERSION__}
+        {__APP_DATE__ && ` · Released ${formatDate(__APP_DATE__)}`}
+      </p>
+      <p>Works offline. Your reading stays on this device.</p>
+    </footer>
   );
 }
 

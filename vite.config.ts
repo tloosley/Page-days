@@ -17,19 +17,29 @@ function basePath(): string {
 
 const base = basePath();
 
-/** The date and short ID of the commit being built, so that it changes with every release. */
-function appVersion(): string {
+function git(...args: string[]): string {
   try {
-    const args = ["log", "-1", "--date=format:%Y.%m.%d", "--format=%cd (%h)"];
     return execFileSync("git", args, { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
   } catch {
-    return "unknown"; // Built from a copy without its Git history.
+    return ""; // Built from a copy without its Git history.
   }
+}
+
+/**
+ * "1.0.<number of the latest merged pull request>", so that every release has its own number
+ * without anyone having to change it. This needs the full history, not a shallow copy.
+ */
+function appVersion(): string {
+  const merge = git("log", "-1", "--extended-regexp", "--grep=^Merge pull request #[0-9]+", "--format=%s");
+  return `1.0.${/#(\d+)/.exec(merge)?.[1] ?? "0"}`;
 }
 
 export default defineConfig({
   base,
-  define: { __APP_VERSION__: JSON.stringify(appVersion()) },
+  define: {
+    __APP_VERSION__: JSON.stringify(appVersion()),
+    __APP_DATE__: JSON.stringify(git("log", "-1", "--format=%cs")),
+  },
   plugins: [
     react(),
     tailwindcss(),
