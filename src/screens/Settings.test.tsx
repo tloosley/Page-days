@@ -139,6 +139,21 @@ describe("exporting on an iPhone", () => {
   });
 });
 
+describe("exporting to a spreadsheet", () => {
+  it("saves the reading log without counting it as a backup", async () => {
+    let saved: Blob | undefined;
+    Object.assign(URL, { createObjectURL: (file: Blob) => ((saved = file), "blob:log"), revokeObjectURL: () => undefined });
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
+    render(<App />);
+    await userEvent.click(await screen.findByRole("button", { name: "Export reading log" }));
+    expect(await screen.findByText("Reading log exported.")).toBeVisible();
+    expect(saved).toMatchObject({ name: `page-days-reading-log-${today}.csv`, type: "text/csv" });
+    expect(await saved?.text()).toContain(`${addDays(today, -1)},Emma,`);
+    expect((await readAll()).settings.lastBackupAt).toBeUndefined();
+    click.mockRestore();
+  });
+});
+
 describe("stats", () => {
   it("shows totals and labelled charts", async () => {
     window.location.hash = "#/stats";

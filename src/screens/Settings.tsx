@@ -12,6 +12,7 @@ import { parseBackup, summarise, type BackupFile, type BackupSummary } from "../
 import { dateParts, formatDate, toLocalDate } from "../domain/dates";
 import { bookGoalFor, goalOn } from "../domain/goals";
 import { countPassages } from "../domain/passages";
+import { readingLogCsv } from "../domain/readingLog";
 import { count, parseWholeNumber } from "../domain/text";
 import type { Theme } from "../domain/types";
 import { applyUpdate, checkForUpdate, useUpdateReady, type UpdateCheck } from "../pwa";
@@ -19,7 +20,7 @@ import { useAppData } from "../ui/AppData";
 import { Field, FormError, NumberInput, Segmented, TextInput } from "../ui/fields";
 import { useFormGuard, useFormOpen } from "../ui/formGuard";
 import { Page } from "../ui/Page";
-import { saveJsonFile } from "../ui/saveFile";
+import { saveFile } from "../ui/saveFile";
 import { Sheet } from "../ui/Sheet";
 import { useToast } from "../ui/Toast";
 import { useSave } from "../ui/useSave";
@@ -32,6 +33,7 @@ export function SettingsScreen() {
         <Appearance />
         <QuotesAndThoughts />
         <Backup />
+        <Spreadsheet />
         <Updates />
         <DeleteEverything />
       </div>
@@ -198,7 +200,10 @@ function Backup() {
   async function exportData() {
     const file = await run(exportBackup);
     if (!file) return;
-    const outcome = await run(() => saveJsonFile(`page-days-${today}.json`, file));
+    const json = new File([JSON.stringify(file, null, 2)], `page-days-${today}.json`, {
+      type: "application/json",
+    });
+    const outcome = await run(() => saveFile(json));
     if (outcome === "saved") await recordBackup(file.exportedAt);
     if (outcome === "unconfirmed") setUnconfirmed(file.exportedAt);
   }
@@ -311,6 +316,47 @@ function Backup() {
         </Sheet>
       )}
       {pending && <ImportSheet backup={pending} onClose={() => setPending(null)} />}
+    </Section>
+  );
+}
+
+function Spreadsheet() {
+  const { books, sessions, sessionsByBook, today } = useAppData();
+  const toast = useToast();
+  const { saving, error, run } = useSave();
+
+  async function exportLog() {
+    const file = new File([readingLogCsv(books, sessionsByBook)], `page-days-reading-log-${today}.csv`, {
+      type: "text/csv",
+    });
+    const outcome = await run(() => saveFile(file));
+    if (outcome === "saved") toast({ message: "Reading log exported." });
+    if (outcome === "unconfirmed") {
+      toast({ message: "Look for the file in the Files app, usually under Downloads." });
+    }
+  }
+
+  return (
+    <Section title="Spreadsheet">
+      {sessions.length === 0 ? (
+        <p>Once you’ve logged some pages, you can export them here to open in Numbers or Excel.</p>
+      ) : (
+        <>
+          <p>
+            Export your reading log to open in Numbers or Excel, with a row for each time you logged
+            pages. It can’t be imported again, so it doesn’t replace a backup.
+          </p>
+          <button
+            type="button"
+            className="btn btn-secondary w-full"
+            disabled={saving}
+            onClick={() => void exportLog()}
+          >
+            Export reading log
+          </button>
+        </>
+      )}
+      <FormError message={error} />
     </Section>
   );
 }
