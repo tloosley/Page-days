@@ -121,7 +121,7 @@ Where the specification left a gap, the app does the following.
 - The bars are horizontal, so that every value fits beside its bar at 320 px.
 - In the grid, today has an outline inside its square and the selected day has one outside. Home and End jump to the oldest and newest day.
 - Library sorts within each status. "Recent" goes by the last entry, or by finish date for finished books. Titles ignore a leading "The", "A" or "An". Authors go by the last word of their name, and books with no author come last. The sort and the rating filter are remembered on the device.
-- The version at the bottom of Settings is the date and short ID of the commit the app was built from.
+- The version at the bottom of Settings is "1.0." and the number of the latest merged pull request, with the date of the commit. The deploy workflow fetches the full history for this. Squash-merged pull requests are not counted.
 - Dismissing the backup reminder hides it for 7 days. Dismissing the install instructions hides them for good on that device. These choices, and a copy of the theme that avoids a flash on opening, are in `localStorage`, not in the database or backups.
 - Install instructions appear only on iOS and Android.
 
