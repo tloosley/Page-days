@@ -141,3 +141,32 @@ export function buildYearGrid(year: number, today: LocalDate): YearGrid {
     })),
   };
 }
+
+/** One year's figures beside another's, up to the same day of the year when one is unfinished. */
+export interface YearFigures {
+  year: number;
+  summary: PeriodSummary;
+  months: number[];
+  /** Pages up to today's day and month, when either year is the current one. */
+  pagesByNow: number | null;
+}
+
+export function compareYears(
+  books: readonly Book[],
+  sessions: readonly Session[],
+  years: readonly [number, number],
+  today: LocalDate,
+): [YearFigures, YearFigures] {
+  const isPartial = years.includes(dateParts(today).year) && !today.endsWith("-12-31");
+  const figures = (year: number): YearFigures => {
+    const to = `${year}${today.slice(4)}`;
+    const soFar = sessions.filter(({ date }) => date >= `${year}-01-01` && date <= to);
+    return {
+      year,
+      summary: summarise(books, sessions, periodOf(year, null, today)),
+      months: pagesByMonth(sessions, year, today),
+      pagesByNow: isPartial ? sumPages(soFar) : null,
+    };
+  };
+  return [figures(years[0]), figures(years[1])];
+}

@@ -1,10 +1,10 @@
 import { useState } from "react";
 import { isLoggable, sortByRecentlyRead } from "../domain/books";
-import { addDays, formatDate, formatRecentDate, weekdayIndex, WEEKDAYS } from "../domain/dates";
+import { addDays, formatDate, formatRecentDate, startOfMonth, startOfWeek, weekdayIndex, WEEKDAYS } from "../domain/dates";
 import { goalOn } from "../domain/goals";
 import { gridStart } from "../domain/grid";
 import { compareSessions } from "../domain/progress";
-import { currentStreak, lastDayRead, readingRhythm } from "../domain/reading";
+import { currentStreak, lastDayRead, pagesInRange, readingRhythm } from "../domain/reading";
 import { count, formatNumber } from "../domain/text";
 import type { LocalDate } from "../domain/types";
 import { useAppData } from "../ui/AppData";
@@ -85,6 +85,7 @@ function Reading() {
           </p>
         </div>
         <Bar value={pagesToday} max={goal} label="Pages read today against your goal" />
+        <PeriodGoals />
         {rhythm && (
           <p className="mt-2">
             Read on {rhythm.daysRead} of the last {rhythm.days} days
@@ -127,6 +128,35 @@ function Reading() {
           </button>
         )}
       </div>
+    </div>
+  );
+}
+
+/** The optional weekly and monthly goals, for the week and month so far. */
+function PeriodGoals() {
+  const { sessions, settings, today } = useAppData();
+  const goals = [
+    { label: "This week", from: startOfWeek(today), goal: settings.weeklyPages },
+    { label: "This month", from: startOfMonth(today), goal: settings.monthlyPages },
+  ].flatMap(({ goal, ...rest }) => (goal ? [{ ...rest, goal }] : []));
+  if (goals.length === 0) return null;
+  return (
+    <div className="mt-3 space-y-3">
+      {goals.map(({ label, from, goal }) => {
+        const pages = pagesInRange(sessions, from, today);
+        return (
+          <div key={label}>
+            <p className="mb-1 flex justify-between gap-4 text-sm">
+              <span>{label}</span>
+              <span className="text-muted">
+                {formatNumber(pages)} of {count(goal, "page")}
+                {pages >= goal && " · Goal met"}
+              </span>
+            </p>
+            <Bar value={pages} max={goal} label={`${label}’s pages against your goal`} />
+          </div>
+        );
+      })}
     </div>
   );
 }

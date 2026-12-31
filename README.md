@@ -27,7 +27,7 @@ The service worker runs only in production builds, so use `build` and `preview` 
 - `src/domain/`: the rules (dates, goals, streaks, progress, stats, backup format), with no React or database code
 - `src/db/`: the database and every write to it
 - `src/ui/`: shared components
-- `src/screens/`: Today, Library, a book's page, Stats, a year's page, Quotes and thoughts, and Settings
+- `src/screens/`: Today, Library, a book's page, Stats, a year's page, Compare years, Challenges, New words, Quotes and thoughts, and Settings
 
 ## Deployment
 
@@ -58,7 +58,7 @@ Your data exists only in the browser or app where you entered it. Clearing the s
 - **Export:** Settings, then **Export backup**. This saves a JSON file. On iPhone and iPad it opens the share sheet, where you can choose **Save to Files**.
 - **Import:** Settings, then **Import backup**. The whole file is checked first, and you see a summary before anything changes. Importing replaces everything on the device; it does not merge.
 
-Backups include quotes and thoughts, even when they are turned off. Files exported before that feature existed still import. Importing one removes any quotes and thoughts on the device, as it replaces everything, and the summary shows how many you have.
+Backups include quotes and thoughts, even when they are turned off, and new words and challenges. Files exported before those features existed still import. Importing one removes any of them on the device, as it replaces everything, and the summary shows how many you have.
 
 To move to a new phone, or from Safari to the Home Screen app, export from the old one and import into the new one.
 
@@ -82,6 +82,7 @@ Where the specification left a gap, the app does the following.
 
 **Entries and goals**
 
+- The weekly and monthly goals are optional and appear on Today. The daily goal always applies, because it sets the shades of the grid. Weeks start on Monday. Only the current week and month are measured, so past goals are not kept.
 - Entries can't be dated before 2000. A mistyped year would otherwise make the grid centuries long.
 - If you change the goal on the day you first set it, and already have entries for earlier days, the old goal is kept for those days so that they are not recoloured.
 - On a past date you can enter the page you had reached. If the book has a later entry, those pages were counted on that day by mistake, so they move out of the next entry and every later position stays the same. The next entry keeps at least 1 page, and no other entry changes. "Pages read" on a past date only adds pages.
@@ -101,11 +102,24 @@ Where the specification left a gap, the app does the following.
 - If you reduce a book's total pages, a quote or thought from a later page keeps its page number. You can still edit its text, but a new page number must fit the book.
 - "Read again" leaves quotes and thoughts with the first reading.
 
+**New words**
+
+- There is no dictionary, because the app looks nothing up online. You type the meaning, and can add it later.
+- New words appears in Library once you have saved one.
+- "Test yourself" covers every word with a meaning, in a random order. A word you didn't know comes round again. Results are not kept.
+- Deleting a book deletes its words too, and the confirmation says how many.
+
+**Challenges**
+
+- A challenge has no end date, so put one in its name if you want one. A book counts once it is finished, whenever that was, and stops counting if you reopen it.
+- A book can count towards several challenges. Deleting a book takes it out of them, and deleting a challenge leaves its books alone.
+
 **Your year**
 
 - Each year has its own page, opened from Stats. The years run from the first with an entry or a finished book to the current one, and a year in between with nothing in it says so.
 - A streak that runs over New Year, or over the edge of the chosen month, counts only the days inside it.
 - Choosing a month hides the month chart, and the grid still shows the whole year, moved to that month. A year with finished books but no logged pages shows neither.
+- Compare years starts with last year and this year. While one of the two is unfinished, it also compares the pages read up to today's date in each.
 - The grid on a year's page is only for looking at. To see or change a day, use Today.
 - A yearly book goal applies from the year you set it until you change it, and past years keep the goal they had. A goal saved before the app kept its year counts from 2026, when the app first came out.
 
@@ -128,8 +142,8 @@ Where the specification left a gap, the app does the following.
 **Backups**
 
 - Imported dates can be up to one day ahead, because a backup may come from a time zone further east.
-- Backup files are now version 3, which added half stars and yearly goals with their year. The app still reads versions 1 and 2. An older copy of the app can't read version 3, so update it before importing.
-- The length of a page in the reading journey is in backups. Version 3 copies of the app that don't know it ignore it, so the version stays the same.
+- Backup files are now version 4, which added new words and challenges. Version 3 added half stars and yearly goals with their year. The app still reads versions 1 to 3. An older copy of the app can't read version 4, so update it before importing.
+- The length of a page in the reading journey is in backups. It was added without a new version, because copies of the app that don't know it ignore it.
 - The spreadsheet export is a CSV file with a row for each entry. It leaves out books with no entries, can't be imported, and doesn't count as a backup. Text that a spreadsheet would run as a formula gets a space in front.
 - The exported file records its own export time as the last backup, so importing it restores that date.
 

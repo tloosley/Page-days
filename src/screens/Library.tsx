@@ -38,7 +38,7 @@ function useDeviceChoice<T extends string>(key: DeviceKey, options: Record<T, un
 }
 
 export function LibraryScreen() {
-  const { books, sessionsByBook, settings } = useAppData();
+  const { books, sessionsByBook, settings, words } = useAppData();
   const { open } = useSheets();
   const [query, setQuery] = useState("");
   const [sort, setSort] = useDeviceChoice<BookSort>("library-sort", BOOK_SORTS, "recent");
@@ -61,6 +61,12 @@ export function LibraryScreen() {
         {settings.showPassages && (
           <Link to="/passages" className="btn btn-secondary w-full">
             Search quotes and thoughts
+          </Link>
+        )}
+
+        {words.length > 0 && (
+          <Link to="/words" className="btn btn-secondary w-full">
+            New words
           </Link>
         )}
 

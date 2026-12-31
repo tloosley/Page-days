@@ -47,6 +47,28 @@ export interface Passage {
   updatedAt: string;
 }
 
+/** A word met in a book, with what it means once the reader has looked it up. */
+export interface Word {
+  id: string;
+  bookId: string;
+  word: string;
+  meaning?: string;
+  page?: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** A number of books to read of a kind the reader decides, such as "Three classics". */
+export interface Challenge {
+  id: string;
+  title: string;
+  target: number;
+  /** Books put towards it. Each counts once it is finished. */
+  bookIds: string[];
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface Goal {
   effectiveFrom: LocalDate;
   pagesPerDay: number;
@@ -67,6 +89,9 @@ export type PageLength = (typeof PAGE_LENGTH_IDS)[number];
 export interface Settings {
   id: "settings";
   bookGoals?: BookGoal[];
+  /** Optional goals beside the daily one, which alone sets the shades of the grid. */
+  weeklyPages?: number;
+  monthlyPages?: number;
   theme: Theme;
   lastBackupAt?: string;
   /** Quotes and thoughts are optional, and off unless this is true. */
@@ -79,6 +104,8 @@ export interface AppData {
   books: Book[];
   sessions: Session[];
   passages: Passage[];
+  words: Word[];
+  challenges: Challenge[];
   goals: Goal[];
   settings: Settings;
 }

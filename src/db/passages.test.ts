@@ -56,11 +56,13 @@ describe("upgrading the database", () => {
     old.close();
 
     await db.open();
-    expect(db.verno).toBe(3);
+    expect(db.verno).toBe(4);
     expect(await readAll()).toEqual({
       books: [book],
       sessions: [session],
       passages: [],
+      words: [],
+      challenges: [],
       goals,
       settings: { id: "settings", theme: "dark", bookGoals: [{ fromYear: 2026, books: 12 }] },
     });
@@ -205,14 +207,14 @@ describe("backups with quotes and thoughts", () => {
     const settings: Record<string, unknown> = { ...data.settings, bookGoals: [{ fromYear: 2026, books: 12 }] };
     delete settings.yearlyBookGoal;
     await importBackup(read(VERSION_1_FILE));
-    expect(await readAll()).toEqual({ ...data, passages: [], settings });
+    expect(await readAll()).toEqual({ ...data, passages: [], words: [], challenges: [], settings });
   });
 
   it("restores identical data after export, clear and import", async () => {
     await addBookWith({ page: 3, text: "One\n\n“Two” & <three>" }, { kind: "thought" });
     await updateSettings({ showPassages: true });
     const file = await exportBackup();
-    expect(file.version).toBe(3);
+    expect(file.version).toBe(4);
     await updateSettings({ lastBackupAt: file.exportedAt });
     const before = await readAll();
 
@@ -243,7 +245,7 @@ describe("backups with quotes and thoughts", () => {
     expect(parseBackup(JSON.stringify(good), today).ok).toBe(true);
     const invalid = {
       "version 0": { ...good, version: 0 },
-      "version 4": { ...good, version: 4 },
+      "version 5": { ...good, version: 5 },
       "version as text": { ...good, version: "2" },
       "no version": { ...good, version: undefined },
       "a missing list": change({ passages: undefined }),

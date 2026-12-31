@@ -270,7 +270,7 @@ describe("backup", () => {
     const invalid = {
       "not JSON": "{",
       "another app's file": "[]",
-      "a newer version": JSON.stringify({ ...good, version: 4 }),
+      "a newer version": JSON.stringify({ ...good, version: 5 }),
       "missing books": change({ books: undefined }),
       "a fractional page count": change({ sessions: [{ ...first, pages: 1.5 }, ...others] }),
       "an impossible date": change({ sessions: [{ ...first, date: "2026-02-30" }, ...others] }),

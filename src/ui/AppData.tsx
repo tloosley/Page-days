@@ -4,7 +4,7 @@ import { readAll } from "../db/db";
 import { sessionsByBook } from "../domain/books";
 import { earliestDate } from "../domain/progress";
 import { pagesByDate } from "../domain/reading";
-import type { AppData, Book, LocalDate, Passage, Session } from "../domain/types";
+import type { AppData, Book, LocalDate, Passage, Session, Word } from "../domain/types";
 import { useApplyTheme } from "./theme";
 import { useToday } from "./useToday";
 
@@ -70,11 +70,13 @@ export function useBook(id: string | undefined): {
   book?: Book;
   sessions: Session[];
   passages: Passage[];
+  words: Word[];
 } {
   const data = useAppData();
   return {
     book: data.books.find((book) => book.id === id),
     sessions: data.sessionsByBook.get(id ?? "") ?? [],
     passages: data.passages.filter((passage) => passage.bookId === id),
+    words: data.words.filter((word) => word.bookId === id),
   };
 }
