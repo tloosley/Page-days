@@ -6,16 +6,20 @@ import {
   DEFAULT_SETTINGS,
   type AppData,
   type Book,
+  type Challenge,
   type Goal,
   type Passage,
   type Session,
   type Settings,
+  type Word,
 } from "../domain/types";
 
 class PageDaysDb extends Dexie {
   books!: EntityTable<Book, "id">;
   sessions!: EntityTable<Session, "id">;
   passages!: EntityTable<Passage, "id">;
+  words!: EntityTable<Word, "id">;
+  challenges!: EntityTable<Challenge, "id">;
   goals!: EntityTable<Goal, "effectiveFrom">;
   settings!: EntityTable<Settings, "id">;
 
@@ -40,6 +44,7 @@ class PageDaysDb extends Dexie {
           delete settings.yearlyBookGoal;
         }),
     );
+    this.version(4).stores({ words: "id, bookId", challenges: "id" });
     // Runs once, in the transaction that creates the database.
     this.on("populate", () => this.addDefaults());
   }
@@ -56,15 +61,20 @@ class PageDaysDb extends Dexie {
 export const db = new PageDaysDb();
 
 export function readAll(): Promise<AppData> {
-  return db.transaction("r", db.books, db.sessions, db.passages, db.goals, db.settings, async () => {
+  return db.transaction("r", db.tables, async () => {
     const books = await db.books.toArray();
     const bookIds = new Set(books.map((book) => book.id));
     return {
       books,
       sessions: await db.sessions.toArray(),
-      // A tab still running the first release can delete a book without its passages. They must
+      // A tab still running an older release can delete a book without its passages or words. They must
       // not reach a backup, because a file with records for a missing book can't be imported.
       passages: (await db.passages.toArray()).filter((passage) => bookIds.has(passage.bookId)),
+      words: (await db.words.toArray()).filter((word) => bookIds.has(word.bookId)),
+      challenges: (await db.challenges.toArray()).map((challenge) => ({
+        ...challenge,
+        bookIds: challenge.bookIds.filter((id) => bookIds.has(id)),
+      })),
       goals: await db.goals.toArray(),
       settings: (await db.settings.get("settings")) ?? DEFAULT_SETTINGS,
     };

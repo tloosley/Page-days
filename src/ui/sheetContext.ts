@@ -1,5 +1,5 @@
 import { createContext, use } from "react";
-import type { Book, LocalDate, Passage, Session } from "../domain/types";
+import type { Book, Challenge, LocalDate, Passage, Session, Word } from "../domain/types";
 import type { Notice } from "./Toast";
 
 export type SheetRequest =
@@ -7,6 +7,9 @@ export type SheetRequest =
   | { kind: "entry"; session: Session }
   /** Edits `passage`, or adds one to the book. */
   | { kind: "passage"; bookId: string; passage?: Passage }
+  /** Edits `word`, or adds one to the book. */
+  | { kind: "word"; bookId: string; word?: Word }
+  | { kind: "challenge"; challenge?: Challenge }
   /** After logging: the page the book is now on, and what to show if it isn't finished yet. */
   | { kind: "finish"; book: Book; logged?: { page: number; notice: Notice } }
   | { kind: "finished"; book: Book; notice: Notice }

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link } from "react-router";
+import { challengeProgress } from "../domain/challenges";
 import { dateParts } from "../domain/dates";
 import { bookGoalFor } from "../domain/goals";
 import { computeRecords, computeStats } from "../domain/reading";
@@ -8,15 +8,17 @@ import { useAppData } from "../ui/AppData";
 import { Bar } from "../ui/bookParts";
 import { ForwardIcon } from "../ui/icons";
 import { JourneyCard } from "../ui/JourneyCard";
+import { LinkCard } from "../ui/LinkCard";
 import { MoreStats } from "../ui/MoreStats";
 import { Page } from "../ui/Page";
 import { Stat } from "../ui/Stat";
 
 export function StatsScreen() {
-  const { books, sessions, settings, today } = useAppData();
+  const { books, challenges, sessions, settings, today } = useAppData();
   const [expanded, setExpanded] = useState(false);
   const stats = computeStats(books, sessions, today);
   const { year } = dateParts(today);
+  const complete = challenges.filter((challenge) => challengeProgress(challenge, books).isComplete).length;
   const goal = bookGoalFor(settings.bookGoals, year);
 
   return (
@@ -60,13 +62,17 @@ export function StatsScreen() {
           )}
         </div>
         <JourneyCard />
-        <Link to={`/year/${year}`} className="card flex items-center gap-3 py-3 hover:bg-sunken">
-          <span className="min-w-0 flex-1">
-            <span className="block font-semibold">Your year</span>
-            <span className="block text-sm text-muted">{year} day by day, and the books you finished</span>
-          </span>
-          <ForwardIcon className="size-5 shrink-0 text-muted" />
-        </Link>
+        <LinkCard to={`/year/${year}`} title="Your year">
+          {year} day by day, and the books you finished
+        </LinkCard>
+        <LinkCard to="/compare" title="Compare years">
+          Two years side by side, month by month
+        </LinkCard>
+        <LinkCard to="/challenges" title="Challenges">
+          {challenges.length === 0
+            ? "Set your own, such as three classics this year"
+            : `${formatNumber(complete)} of ${count(challenges.length, "challenge")} complete`}
+        </LinkCard>
       </div>
     </Page>
   );

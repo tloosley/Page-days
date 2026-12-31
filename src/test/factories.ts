@@ -1,4 +1,4 @@
-import type { Book, LocalDate, Passage, Session } from "../domain/types";
+import type { Book, LocalDate, Passage, Session, Challenge, Word } from "../domain/types";
 
 const STAMP = "2026-01-01T09:00:00.000Z";
 let next = 0;
@@ -38,6 +38,32 @@ export function makePassage(fields: Partial<Passage> = {}): Passage {
     bookId: "book",
     kind: "quote",
     text: "It was a dark and stormy night",
+    createdAt: STAMP,
+    updatedAt: STAMP,
+    ...fields,
+  };
+}
+
+export function makeWord(fields: Partial<Word> = {}): Word {
+  next += 1;
+  return {
+    id: `word-${next}`,
+    bookId: "book",
+    word: "limerence",
+    meaning: "infatuation",
+    createdAt: STAMP,
+    updatedAt: STAMP,
+    ...fields,
+  };
+}
+
+export function makeChallenge(fields: Partial<Challenge> = {}): Challenge {
+  next += 1;
+  return {
+    id: `challenge-${next}`,
+    title: "Three classics",
+    target: 3,
+    bookIds: [],
     createdAt: STAMP,
     updatedAt: STAMP,
     ...fields,

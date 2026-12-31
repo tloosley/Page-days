@@ -8,6 +8,7 @@ import {
   type Book,
   type BookGoal,
   type BookStatus,
+  type Challenge,
   type Goal,
   type LocalDate,
   type PageLength,
@@ -17,6 +18,7 @@ import {
   type Session,
   type Settings,
   type Theme,
+  type Word,
 } from "./types";
 import { isBookColour } from "./books";
 import { addDays, daysBetween, isLocalDate, toLocalDate } from "./dates";
@@ -25,9 +27,12 @@ import { EARLIEST_ENTRY_DATE, earliestDate, sumPages } from "./progress";
 import { formatNumber } from "./text";
 
 export const BACKUP_APP = "page-days";
-export const BACKUP_VERSION = 3;
-/** Version 1 has no quotes or thoughts. Versions 1 and 2 have one yearly goal, without its year. */
-const READABLE_VERSIONS: readonly unknown[] = [1, 2, BACKUP_VERSION];
+export const BACKUP_VERSION = 4;
+/**
+ * Version 1 has no quotes or thoughts. Versions 1 and 2 have one yearly goal, without its year.
+ * Versions before 4 have no words or challenges.
+ */
+const READABLE_VERSIONS: readonly unknown[] = [1, 2, 3, BACKUP_VERSION];
 export const BACKUP_REMINDER_DAYS = 30;
 
 export interface BackupFile {
@@ -50,18 +55,22 @@ export interface BackupSummary {
   books: number;
   sessions: number;
   passages: number;
+  words: number;
+  challenges: number;
   pages: number;
   firstDate?: LocalDate;
   lastDate?: LocalDate;
 }
 
-export function summarise(data: Pick<AppData, "books" | "sessions" | "passages">): BackupSummary {
+export function summarise(data: Omit<AppData, "goals" | "settings">): BackupSummary {
   let lastDate: LocalDate | undefined;
   for (const { date } of data.sessions) if (!lastDate || date > lastDate) lastDate = date;
   return {
     books: data.books.length,
     sessions: data.sessions.length,
     passages: data.passages.length,
+    words: data.words.length,
+    challenges: data.challenges.length,
     pages: sumPages(data.sessions),
     firstDate: earliestDate(data.sessions),
     lastDate,
@@ -258,6 +267,42 @@ export function parseBackup(text: string, today: LocalDate): ParsedBackup {
     ];
   });
 
+  const hasWords = file.version === BACKUP_VERSION;
+  const words = (hasWords ? read.list(data.words, "Words") : []).flatMap((value, index): Word[] => {
+    const where = `Word ${index + 1}`;
+    const fields = read.object(value, where);
+    if (!fields) return [];
+    return [
+      compact<Word>({
+        id: read.text(fields, "id", where),
+        bookId: read.text(fields, "bookId", where),
+        word: read.text(fields, "word", where),
+        meaning: read.optionalText(fields, "meaning", where),
+        page: fields.page === undefined ? undefined : read.integer(fields, "page", where, 0),
+        createdAt: read.timestamp(fields, "createdAt", where),
+        updatedAt: read.timestamp(fields, "updatedAt", where),
+      }),
+    ];
+  });
+
+  const challenges = (hasWords ? read.list(data.challenges, "Challenges") : []).flatMap(
+    (value, index): Challenge[] => {
+      const where = `Challenge ${index + 1}`;
+      const fields = read.object(value, where);
+      if (!fields) return [];
+      return [
+        {
+          id: read.text(fields, "id", where),
+          title: read.text(fields, "title", where),
+          target: read.integer(fields, "target", where, 1),
+          bookIds: read.list(fields.bookIds, `${where} books`).map((id) => (typeof id === "string" ? id : "")),
+          createdAt: read.timestamp(fields, "createdAt", where),
+          updatedAt: read.timestamp(fields, "updatedAt", where),
+        },
+      ];
+    },
+  );
+
   const goals = read.list(data.goals, "Goals").flatMap((value, index): Goal[] => {
     const where = `Goal ${index + 1}`;
     const fields = read.object(value, where);
@@ -275,6 +320,8 @@ export function parseBackup(text: string, today: LocalDate): ParsedBackup {
     id: "settings",
     theme: settingsFields ? read.oneOf<Theme>(settingsFields, "theme", "Settings", THEMES) : "system",
     bookGoals: settingsFields ? readBookGoals(read, settingsFields, file.version) : undefined,
+    weeklyPages: settingsFields ? readPageGoal(read, settingsFields, "weeklyPages") : undefined,
+    monthlyPages: settingsFields ? readPageGoal(read, settingsFields, "monthlyPages") : undefined,
     lastBackupAt:
       settingsFields?.lastBackupAt === undefined
         ? undefined
@@ -292,6 +339,11 @@ export function parseBackup(text: string, today: LocalDate): ParsedBackup {
   reportDuplicates(read, "Books", books.map((book) => book.id));
   reportDuplicates(read, "Entries", sessions.map((session) => session.id));
   reportDuplicates(read, "Quotes and thoughts", passages.map((passage) => passage.id));
+  reportDuplicates(read, "Words", words.map((word) => word.id));
+  reportDuplicates(read, "Challenges", challenges.map((challenge) => challenge.id));
+  challenges.forEach(({ bookIds }, index) => {
+    reportDuplicates(read, `Challenge ${index + 1} books`, bookIds);
+  });
   reportDuplicates(read, "Goals", goals.map((goal) => goal.effectiveFrom));
   reportDuplicates(read, "Yearly goals", (settings.bookGoals ?? []).map((goal) => String(goal.fromYear)));
 
@@ -304,6 +356,16 @@ export function parseBackup(text: string, today: LocalDate): ParsedBackup {
   passages.forEach((passage, index) => {
     if (!pagesLeft.has(passage.bookId)) {
       read.error(`Quote or thought ${index + 1}`, "belongs to a book that is not in the file");
+    }
+  });
+  words.forEach((word, index) => {
+    if (!pagesLeft.has(word.bookId)) {
+      read.error(`Word ${index + 1}`, "belongs to a book that is not in the file");
+    }
+  });
+  challenges.forEach(({ bookIds }, index) => {
+    if (bookIds.some((id) => !pagesLeft.has(id))) {
+      read.error(`Challenge ${index + 1}`, "has a book that is not in the file");
     }
   });
   books.forEach((book, index) => {
@@ -319,13 +381,21 @@ export function parseBackup(text: string, today: LocalDate): ParsedBackup {
       app: BACKUP_APP,
       version: BACKUP_VERSION,
       exportedAt,
-      data: { books, sessions, passages, goals, settings },
+      data: { books, sessions, passages, words, challenges, goals, settings },
     },
   };
 }
 
+function readPageGoal(
+  read: Reader,
+  settings: Fields,
+  key: "weeklyPages" | "monthlyPages",
+): number | undefined {
+  return settings[key] === undefined ? undefined : read.integer(settings, key, "Settings", 1);
+}
+
 function readBookGoals(read: Reader, settings: Fields, version: unknown): BookGoal[] | undefined {
-  if (version !== BACKUP_VERSION) {
+  if (version === 1 || version === 2) {
     if (settings.yearlyBookGoal === undefined) return undefined;
     return fromUndatedBookGoal(read.integer(settings, "yearlyBookGoal", "Settings", 1));
   }

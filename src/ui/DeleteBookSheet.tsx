@@ -2,8 +2,9 @@ import { useNavigate } from "react-router";
 import { deleteBook, setStatus } from "../db/actions";
 import { countPassages } from "../domain/passages";
 import { count } from "../domain/text";
+import { countWords } from "../domain/words";
 import type { Book } from "../domain/types";
-import { useBook } from "./AppData";
+import { useAppData, useBook } from "./AppData";
 import { FormError } from "./fields";
 import { Sheet } from "./Sheet";
 import { useSheets } from "./sheetContext";
@@ -11,16 +12,22 @@ import { useToast } from "./Toast";
 import { useSave } from "./useSave";
 
 export function DeleteBookSheet({ book }: { book: Book }) {
-  const { sessions, passages } = useBook(book.id);
+  const { challenges } = useAppData();
+  const { sessions, passages, words } = useBook(book.id);
   const { close } = useSheets();
   const navigate = useNavigate();
   const toast = useToast();
   const { saving, error, run } = useSave();
   // Named even when quotes and thoughts are turned off, because deleting takes them too.
+  const extras = [
+    ...(passages.length > 0 ? [countPassages(passages.length)] : []),
+    ...(words.length > 0 ? [countWords(words.length)] : []),
+  ];
+  const inChallenge = challenges.some(({ bookIds }) => bookIds.includes(book.id));
   const deleteLabel = new Intl.ListFormat("en-GB").format([
     "Delete book",
     ...(sessions.length > 0 ? [count(sessions.length, "session")] : []),
-    ...(passages.length > 0 ? [countPassages(passages.length)] : []),
+    ...extras,
   ]);
   const canAbandon = book.status !== "abandoned";
 
@@ -44,10 +51,13 @@ export function DeleteBookSheet({ book }: { book: Book }) {
       <div className="space-y-4">
         <p>
           {sessions.length === 0
-            ? `${book.title} has no reading sessions${passages.length === 0 ? ", so only the book will be deleted" : ""}.`
+            ? `${book.title} has no reading sessions${extras.length === 0 ? ", so only the book will be deleted" : ""}.`
             : `This deletes ${book.title} and its ${count(sessions.length, "reading session")}. Those pages will also go from your grid, streaks and stats.`}
         </p>
-        {passages.length > 0 && <p>Its {countPassages(passages.length)} will be deleted too.</p>}
+        {extras.length > 0 && (
+          <p>Its {new Intl.ListFormat("en-GB").format(extras)} will be deleted too.</p>
+        )}
+        {inChallenge && <p>It will no longer count towards your challenges.</p>}
         {canAbandon && (
           <p>If you’ve just stopped reading it, mark it as abandoned to keep your history.</p>
         )}

@@ -65,19 +65,39 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
+function optionalPages(text: string): number | undefined {
+  const pages = parseWholeNumber(text);
+  if (text.trim() && !pages) {
+    throw new UserError("Enter a whole number of pages, 1 or more, or leave it empty.");
+  }
+  return pages ?? undefined;
+}
+
 function Goals() {
   const { goals, settings, today } = useAppData();
   return (
     <Section title="Goals">
       <GoalForm
         label="Pages a day"
-        hint="A new goal starts today. Earlier days keep the goal they had."
+        hint="This sets the shades of your grid. A new goal starts today, and earlier days keep the goal they had."
         saved={String(goalOn(goals, today))}
         onSave={async (text) => {
           const pages = parseWholeNumber(text);
           if (!pages) throw new UserError("Enter a whole number of pages, 1 or more.");
           await setDailyGoal(pages);
         }}
+      />
+      <GoalForm
+        label="Pages a week (optional)"
+        hint="Weeks start on Monday. Leave this empty for no goal."
+        saved={String(settings.weeklyPages ?? "")}
+        onSave={async (text) => updateSettings({ weeklyPages: optionalPages(text) })}
+      />
+      <GoalForm
+        label="Pages a month (optional)"
+        hint="Leave this empty for no goal."
+        saved={String(settings.monthlyPages ?? "")}
+        onSave={async (text) => updateSettings({ monthlyPages: optionalPages(text) })}
       />
       <GoalForm
         label="Books a year (optional)"
@@ -390,7 +410,14 @@ function ImportSheet({ backup, onClose }: { backup: BackupFile; onClose: () => v
   const incoming = summarise(backup.data);
   const present = summarise(current);
   // Worth showing as 0 on one side when the other has some.
-  const withPassages = incoming.passages + present.passages > 0;
+  const extras = (summary: BackupSummary) =>
+    [
+      incoming.passages + present.passages > 0 && countPassages(summary.passages),
+      incoming.words + present.words > 0 && count(summary.words, "new word"),
+      incoming.challenges + present.challenges > 0 && count(summary.challenges, "challenge"),
+    ]
+      .filter(Boolean)
+      .join(", ");
 
   async function confirm() {
     const done = await run(async () => {
@@ -411,12 +438,12 @@ function ImportSheet({ backup, onClose }: { backup: BackupFile; onClose: () => v
               In the backup from {formatDate(toLocalDate(new Date(backup.exportedAt)))}
             </dt>
             <dd>{describe(incoming)}</dd>
-            {withPassages && <dd>{countPassages(incoming.passages)}</dd>}
+            {extras(incoming) && <dd>{extras(incoming)}</dd>}
           </div>
           <div>
             <dt className="font-medium">On this device now</dt>
             <dd>{describe(present)}</dd>
-            {withPassages && <dd>{countPassages(present.passages)}</dd>}
+            {extras(present) && <dd>{extras(present)}</dd>}
           </div>
         </dl>
         <p>
@@ -486,12 +513,14 @@ function Updates() {
 const CONFIRMATION = "DELETE";
 
 function DeleteEverything() {
-  const { passages } = useAppData();
+  const { passages, words, challenges } = useAppData();
   const [open, setOpen] = useState(false);
   return (
     <Section title="Delete all data">
       <p>
-        This removes every book, reading session,{passages.length > 0 && " quote, thought,"} goal and
+        This removes every book, reading session,{passages.length > 0 && " quote, thought,"}
+        {words.length > 0 && " new word,"}
+        {challenges.length > 0 && " challenge,"} goal and
         setting from this device.
       </p>
       <button type="button" className="btn btn-danger w-full" onClick={() => setOpen(true)}>

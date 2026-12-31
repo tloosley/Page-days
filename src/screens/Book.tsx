@@ -6,7 +6,8 @@ import { describeRating, isLoggable, STATUS_LABELS } from "../domain/books";
 import { formatDate } from "../domain/dates";
 import { compareSessions } from "../domain/progress";
 import { count } from "../domain/text";
-import { BOOK_STATUSES, type Book, type BookStatus, type Rating, type Session } from "../domain/types";
+import { compareWords } from "../domain/words";
+import { BOOK_STATUSES, type Book, type BookStatus, type Rating, type Session, type Word } from "../domain/types";
 import { useAppData, useBook } from "../ui/AppData";
 import { BookProgress, Cover, EstimatedFinish } from "../ui/bookParts";
 import { EntryList } from "../ui/EntryList";
@@ -17,15 +18,24 @@ import { PagesChart } from "../ui/PagesChart";
 import { PassageList } from "../ui/PassageList";
 import { useSheets } from "../ui/sheetContext";
 import { useToast } from "../ui/Toast";
+import { WordList } from "../ui/WordList";
 
 export function BookScreen() {
   const { id } = useParams();
-  const { book, sessions } = useBook(id);
+  const { book, sessions, words } = useBook(id);
   if (!book) return <Navigate to="/library" replace />;
-  return <BookDetails key={book.id} book={book} sessions={sessions} />;
+  return <BookDetails key={book.id} book={book} sessions={sessions} words={words} />;
 }
 
-function BookDetails({ book, sessions }: { book: Book; sessions: readonly Session[] }) {
+function BookDetails({
+  book,
+  sessions,
+  words,
+}: {
+  book: Book;
+  sessions: readonly Session[];
+  words: readonly Word[];
+}) {
   const { books, settings, today } = useAppData();
   const { open } = useSheets();
   const toast = useToast();
@@ -122,6 +132,18 @@ function BookDetails({ book, sessions }: { book: Book; sessions: readonly Sessio
             <PassageList bookId={book.id} />
           </Section>
         )}
+
+        <Section title="New words">
+          <button
+            type="button"
+            className="btn btn-secondary mt-2 w-full"
+            onClick={() => open({ kind: "word", bookId: book.id })}
+          >
+            <PlusIcon className="size-5" />
+            Add a word
+          </button>
+          {words.length > 0 && <WordList words={[...words].sort(compareWords)} />}
+        </Section>
 
         <div className="grid grid-cols-2 gap-3">
           <button
